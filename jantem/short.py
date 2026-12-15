@@ -179,6 +179,9 @@ def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None):
     parts.append(f"{label}null[vout]")
     parts.append("[ca]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,"
                  "aformat=sample_fmts=fltp:channel_layouts=stereo[aout]")
+    log(f"cap files={len(os.listdir(capdir)) if n_cap else 0} "
+        f"mot files={len(os.listdir(motdir)) if n_mot else 0} zoom={'yes' if zoom else 'no'}")
+    log("graph: " + " ; ".join(parts)[:900])
     script = os.path.join(work, "graph.txt")
     with open(script, "w", encoding="utf-8") as f:
         f.write(";\n".join(parts))
