@@ -111,10 +111,13 @@ def draw_card(width, height, card, active_idx, palette="brand", bottom_ratio=0.2
     max_w = int(width * 0.86)
     size, lines = _layout(d, card["words"], base, max_w)
 
+    en = (card.get("en") or "").strip()
     gap = size * 0.34
     stroke = max(2, int(size * 0.09))
     line_h = int(size * 1.45)
-    block_h = line_h * len(lines)
+    en_size = max(14, int(size * 0.62))
+    en_h = int(en_size * 1.55) if en else 0
+    block_h = line_h * len(lines) + en_h
     bottom = int(height * (1 - bottom_ratio))
     top = bottom - block_h
 
@@ -146,17 +149,30 @@ def draw_card(width, height, card, active_idx, palette="brand", bottom_ratio=0.2
             x -= ww + gap
             idx += 1
         top += line_h
+    if en:
+        d.text((width / 2, bottom - int(en_size * 0.35)), en,
+               font=_font(en_size), fill=_rgb(pal["text"]) + (215,), anchor="ms",
+               direction="ltr", language="en",
+               stroke_width=max(1, int(en_size * 0.06)), stroke_fill=_rgb(pal["outline"]))
     return img
 
 
 def render_track(words, outdir, width, height, fps, start, end, palette="brand",
-                 bottom_ratio=0.22, style="clean", max_frames=4000, blank_before=0.0):
+                 bottom_ratio=0.22, style="clean", max_frames=4000, blank_before=0.0,
+                 translate=None):
     """Write cap_%05d.png for every frame of [start, end). Returns the count."""
     os.makedirs(outdir, exist_ok=True)
     total = int(round((end - start) * fps))
     if total <= 0:
         return 0
     cards = build_cards(words, start, end)
+    if translate and cards:
+        try:
+            texts = translate([" ".join(w["w"] for w in c["words"]) for c in cards])
+            for c, t in zip(cards, texts):
+                c["en"] = t
+        except Exception as exc:  # noqa: BLE001
+            log(f"caption translation failed, keeping Arabic only: {exc}")
     if not cards:
         return 0
     # frame -> (card index, active word index)

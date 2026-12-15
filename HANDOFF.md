@@ -75,17 +75,18 @@ trusting the log:
   still aligned.
 - Stabilise: measured on a deliberately shaky clip, mean inter-frame movement
   10.8 px → 1.0 px (90% of the shake removed), render clean.
+- Music bed (`music: true`): a generated pad under the speech, ducked by a
+  sidechain. Measured as a clean A/B, same clip and same settings, only the
+  music flag changed: speech level unchanged (mean −17.4 → −17.3 dB) and the
+  quietest half-second windows rose (min 23.6 → 33.4, 5th percentile 32 → 40),
+  which is the bed filling the gaps.
 
-## On the test branch, not on the page
+## Notes on the music bed
 
-- **Music bed** (`jantem/music.py`, ducking in `short.py` → `render_short`).
-  It renders, but measured against the same clip without music the whole mix
-  came out *quieter* (median 0.5 s window RMS 136 vs 160, 5th percentile 40 vs
-  73). That is unexplained, and audio cannot be judged by eye, so it stays on
-  `dev`. Next step: dump the exact ffmpeg graph from the job log, check whether
-  `[spmix]` really is the loudnorm'd speech, and whether `amix ... weights=1 0.9
-  normalize=0` is behaving as expected. Only expose it once speech level is
-  unchanged and the bed is measurably present in gaps.
+An earlier comparison against a different render made the music version look
+quieter. That was a bad A/B: the two renders had different cuts. The valid test
+is two jobs with identical options that differ only in `music`. When you touch
+the mix, redo it that way.
 
 ## Still missing
 
@@ -124,6 +125,12 @@ trusting the log:
    build and your screenshot lies.
 9. **A dead worker leaves the file marked `queued` forever.** `watch.py` now
    retries files stuck in `queued` for more than 15 minutes.
+   Related: the watcher used to *wait* for each worker, so one slow or stuck job
+   wedged the whole queue (it happened: a watcher sat for 85 minutes holding the
+   `jantem-watch` concurrency group and uploads queued behind it). It now
+   dispatches and immediately carries on watching. If new watcher runs sit in
+   `pending`, look for an old `jantem-watch` run still `in_progress` and cancel
+   it.
 10. **Do not name a workflow step with a colon in it** (`name: x: y`). GitHub
     silently fails to parse the whole workflow file and the dispatch endpoint
     answers "Workflow does not have 'workflow_dispatch' trigger".
