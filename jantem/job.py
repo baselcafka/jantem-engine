@@ -137,6 +137,17 @@ def main():
             opts = {}
         if not opts:
             opts = read_options(meta)
+        bg_mode = str(opts.get("bg") or "").strip()
+        if bg_mode in ("blur", "dark", "ink", "sand"):
+            try:
+                st("processing", "background")
+                from . import bg as bglib
+                replaced = os.path.join(workdir, "bg.mp4")
+                bglib.replace(src, replaced, bg_mode, os.path.join(workdir, "bgwork"))
+                src = replaced
+                st("processing", "process")
+            except Exception as exc:  # noqa: BLE001
+                log(f"background replace failed, keeping the original: {exc}")
         argv = ["--input", src, "--workdir", workdir,
                 "--name", os.path.splitext(name)[0]]
         if opts.get("cut") is False:
