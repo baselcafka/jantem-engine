@@ -79,8 +79,7 @@ def main():
                 log(f"picked up {fid} ({name})")
                 d.set_app_properties(fid, {"jantem_state": "queued"})
                 os.environ["FILE_ID"] = fid
-                opts = (f.get("appProperties") or {}).get("jantem_options") or "{}"
-                os.environ["JANTEM_OPTIONS"] = opts
+                os.environ["JANTEM_OPTIONS"] = joblib.read_options(f)
                 joblib.main()
                 log("job finished, back to watching")
                 continue

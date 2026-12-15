@@ -79,6 +79,23 @@ def push_status(payload):
     return False
 
 
+def read_options(meta):
+    """Options ride in the Drive file description as 'jantem:{...}'."""
+    raw = (meta.get("description") or "").strip()
+    if raw.startswith("jantem:"):
+        try:
+            return json.loads(raw[len("jantem:"):])
+        except ValueError:
+            return {}
+    old = (meta.get("appProperties") or {}).get("jantem_options")
+    if old:
+        try:
+            return json.loads(old)
+        except ValueError:
+            return {}
+    return {}
+
+
 def main():
     file_id = os.environ.get("FILE_ID") or (sys.argv[1] if len(sys.argv) > 1 else None)
     if not file_id:
@@ -117,6 +134,8 @@ def main():
             opts = json.loads(raw) if raw.strip().startswith("{") else {}
         except ValueError:
             opts = {}
+        if not opts:
+            opts = read_options(meta)
         argv = ["--input", src, "--workdir", workdir,
                 "--name", os.path.splitext(name)[0]]
         if opts.get("cut") is False:

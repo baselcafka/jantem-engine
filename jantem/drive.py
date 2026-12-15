@@ -45,12 +45,13 @@ class Drive:
     def list_folder(self, folder_id, page_size=50):
         q = urllib.parse.quote(f"'{folder_id}' in parents and trashed = false")
         fields = urllib.parse.quote("files(id,name,mimeType,size,createdTime,modifiedTime,"
-                                    "appProperties,shortcutDetails)")
+                                    "appProperties,shortcutDetails,description)")
         url = f"{API}/files?q={q}&fields={fields}&pageSize={page_size}&orderBy=createdTime"
         return self._req(url).get("files", [])
 
     def get(self, file_id):
-        fields = urllib.parse.quote("id,name,mimeType,size,createdTime,appProperties,parents")
+        fields = urllib.parse.quote("id,name,mimeType,size,createdTime,appProperties,"
+                                    "parents,description")
         return self._req(f"{API}/files/{file_id}?fields={fields}")
 
     def download(self, file_id, dest, progress=None):
