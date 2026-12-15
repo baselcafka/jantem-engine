@@ -61,23 +61,28 @@ def _age_seconds(stamp):
 
 def dispatch(fid):
     """Start a fresh worker run so every job executes the latest engine code."""
-    token = os.environ.get("WATCH_TOKEN") or os.environ.get("STATUS_TOKEN")
-    if not token:
-        return False
     body = json.dumps({"ref": "main", "inputs": {"file_id": fid}}).encode()
-    req = urllib.request.Request(
-        f"https://api.github.com/repos/{REPO}/actions/workflows/{PROCESS_WORKFLOW}/dispatches",
-        data=body, method="POST",
-        headers={"Authorization": f"Bearer {token}",
-                 "Accept": "application/vnd.github+json",
-                 "User-Agent": "jantem", "Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            log(f"dispatched worker for {fid}: {r.status}")
-            return r.status in (201, 204)
-    except Exception as exc:  # noqa: BLE001
-        log(f"dispatch failed: {exc}")
+    tokens = [t for t in (os.environ.get("WATCH_TOKEN"),
+                          os.environ.get("STATUS_TOKEN")) if t]
+    if not tokens:
+        log("dispatch: no token available")
         return False
+    for i, token in enumerate(tokens):
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/{REPO}/actions/workflows/{PROCESS_WORKFLOW}/dispatches",
+            data=body, method="POST",
+            headers={"Authorization": f"Bearer {token}",
+                     "Accept": "application/vnd.github+json",
+                     "User-Agent": "jantem", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                log(f"dispatched worker for {fid}: {r.status} (token {i + 1})")
+                return r.status in (201, 204)
+        except urllib.error.HTTPError as exc:
+            log(f"dispatch with token {i + 1} failed: {exc.code} {exc.read()[:200]!r}")
+        except Exception as exc:  # noqa: BLE001
+            log(f"dispatch with token {i + 1} failed: {exc}")
+    return False
 
 
 def wait_for(d, fid):
