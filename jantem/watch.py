@@ -46,6 +46,16 @@ def rearm():
     return False
 
 
+def _age_seconds(stamp):
+    if not stamp:
+        return None
+    try:
+        import calendar
+        return time.time() - calendar.timegm(time.strptime(stamp[:19], "%Y-%m-%dT%H:%M:%S"))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def dispatch(fid):
     """Start a fresh worker run so every job executes the latest engine code."""
     token = os.environ.get("WATCH_TOKEN") or os.environ.get("STATUS_TOKEN")
@@ -94,8 +104,12 @@ def pending(d):
         if not (f.get("mimeType") or "").startswith(VIDEO):
             continue
         state = (f.get("appProperties") or {}).get("jantem_state")
-        if state in ("queued", "done", "error"):
+        if state in ("done", "error"):
             continue
+        if state == "queued":
+            age = _age_seconds(f.get("modifiedTime"))
+            if age is not None and age < STALE_QUEUE_SECONDS:
+                continue
         out.append(f)
     return out
 
