@@ -1,0 +1,92 @@
+"""Jantem watcher: one long-lived runner that processes the inbox as it fills.
+
+GitHub throttles `schedule` crons hard (a 5-minute cron on a free repo really
+fires every 1-2 hours), so a short poll cannot be the trigger. Instead one run
+stays alive for ~5.4 hours, checks the inbox every 20 seconds, processes what
+it finds, and re-arms itself before the 6-hour job ceiling.
+"""
+import json
+import os
+import time
+import urllib.error
+import urllib.request
+
+from . import drive as drivelib
+from . import job as joblib
+from .util import log
+
+POLL_SECONDS = int(os.environ.get("JANTEM_POLL_SECONDS", "20"))
+MAX_HOURS = float(os.environ.get("JANTEM_MAX_HOURS", "5.4"))
+REPO = os.environ.get("ENGINE_REPO", "baselcafka/jantem-engine")
+WORKFLOW = os.environ.get("WATCH_WORKFLOW", "watch.yml")
+VIDEO = "video/"
+
+
+def rearm():
+    """Start the next watcher run so the queue never sleeps."""
+    token = os.environ.get("WATCH_TOKEN") or os.environ.get("STATUS_TOKEN")
+    if not token:
+        log("no token to re-arm with")
+        return False
+    body = json.dumps({"ref": "main"}).encode()
+    req = urllib.request.Request(
+        f"https://api.github.com/repos/{REPO}/actions/workflows/{WORKFLOW}/dispatches",
+        data=body, method="POST",
+        headers={"Authorization": f"Bearer {token}",
+                 "Accept": "application/vnd.github+json",
+                 "User-Agent": "jantem", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            log(f"re-armed next watcher: {r.status}")
+            return True
+    except urllib.error.HTTPError as exc:
+        log(f"re-arm failed: {exc.code} {exc.read()[:200]!r}")
+    except Exception as exc:  # noqa: BLE001
+        log(f"re-arm failed: {exc}")
+    return False
+
+
+def pending(d):
+    files = d.list_folder(os.environ["INBOX_FOLDER_ID"], page_size=100)
+    out = []
+    for f in files:
+        if not (f.get("mimeType") or "").startswith(VIDEO):
+            continue
+        state = (f.get("appProperties") or {}).get("jantem_state")
+        if state in ("queued", "done", "error"):
+            continue
+        out.append(f)
+    return out
+
+
+def main():
+    started = time.time()
+    log(f"watcher up: poll={POLL_SECONDS}s max={MAX_HOURS}h")
+    idle = 0
+    while True:
+        elapsed_h = (time.time() - started) / 3600.0
+        if elapsed_h >= MAX_HOURS:
+            log(f"watcher handing over after {elapsed_h:.2f}h")
+            rearm()
+            return 0
+        try:
+            d = drivelib.Drive()
+            todo = pending(d)
+            if todo:
+                f = todo[0]
+                fid = f["id"]
+                name = f.get("name", "video.mp4")
+                log(f"picked up {fid} ({name})")
+                d.set_app_properties(fid, {"jantem_state": "queued"})
+                os.environ["FILE_ID"] = fid
+                opts = (f.get("appProperties") or {}).get("jantem_options") or "{}"
+                os.environ["JANTEM_OPTIONS"] = opts
+                joblib.main()
+                log("job finished, back to watching")
+                continue
+            idle += 1
+            if idle % 15 == 1:
+                log(f"idle {elapsed_h:.2f}h, nothing in the inbox")
+        except Exception as exc:  # noqa: BLE001
+            log(f"loop error: {exc}")
+        time.sleep(POLL_SECONDS)
