@@ -1,5 +1,4 @@
 faster-whisper==1.1.1
 Pillow>=10.2
 requests>=2.31
-mediapipe==0.10.14
-opencv-python-headless==4.10.0.84
+mediapipe==0.10.21
