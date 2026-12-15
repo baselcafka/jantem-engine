@@ -134,7 +134,10 @@ def main():
                 log(f"picked up {fid} ({name})")
                 d.set_app_properties(fid, {"jantem_state": "queued"})
                 if dispatch(fid):
-                    wait_for(d, fid)
+                    # do not block on the worker: process.yml has its own
+                    # concurrency group, so dispatching the next file is safe and
+                    # one slow job can never wedge the watcher
+                    log("dispatched; back to watching")
                     continue
                 log("falling back to an in-process run")
                 os.environ["FILE_ID"] = fid
