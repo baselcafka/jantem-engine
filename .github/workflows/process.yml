@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   process:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
@@ -29,6 +29,7 @@ jobs:
 
       - name: ffmpeg and Arabic fonts
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/azure-cli.list /etc/apt/trusted.gpg.d/microsoft* || true
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra libgl1 libegl1 libglib2.0-0 fonts-hosny-amiri
           echo "--- filters present ---"
