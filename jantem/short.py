@@ -222,7 +222,7 @@ def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, 
                      "aformat=sample_fmts=fltp:channel_layouts=stereo[mus]")
         parts.append("[mus][spkey]sidechaincompress=threshold=0.02:ratio=9:"
                      "attack=20:release=350[musd]")
-        parts.append("[spmix][musd]amix=inputs=2:duration=first:weights=1 0.85[aout]")
+        parts.append("[spmix][musd]amix=inputs=2:duration=first:normalize=0:weights=1 0.9[aout]")
     else:
         parts.append("[ca]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,"
                      "aformat=sample_fmts=fltp:channel_layouts=stereo[aout]")
