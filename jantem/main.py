@@ -104,6 +104,7 @@ def main(argv=None):
 
     # 2. transcript
     words, tinfo = [], {"language": "ar", "language_probability": 0.0}
+    asr_ok = True
     cache = args.words_json
     if cache and os.path.exists(cache):
         with open(cache, encoding="utf-8") as f:
@@ -118,7 +119,8 @@ def main(argv=None):
                 with open(cache, "w", encoding="utf-8") as f:
                     json.dump({"words": words, "info": tinfo}, f, ensure_ascii=False)
         except Exception as exc:  # noqa: BLE001
-            log(f"transcription failed, continuing with silence cuts only: {exc}")
+            asr_ok = False
+            log(f"TRANSCRIPT FAILED, cuts fall back to silence only: {exc}")
     st("transcript", words=len(words), language=tinfo.get("language"))
 
     # 3. cuts
@@ -178,6 +180,7 @@ def main(argv=None):
         "riskiest": plan["risky"],
         "grade": grade,
         "language": tinfo,
+        "asr_ok": asr_ok,
         "elapsed_seconds": round(time.time() - t_all, 1),
     }
     with open(os.path.join(outdir, "report.json"), "w", encoding="utf-8") as f:

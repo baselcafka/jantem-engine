@@ -92,7 +92,8 @@ def main():
             t = d.upload(thumb, outbox, name=f"{stem} - ثمبنيل.jpg", mime="image/jpeg")
             files.append({"kind": "thumb", "id": t.get("id"), "name": f"{stem} - ثمبنيل.jpg"})
         d.set_app_properties(file_id, {"jantem_state": "done", "jantem_out": str(up.get("id"))})
-        st("done", "done", files=files, report=report,
+        warn = None if report.get("asr_ok", True) else "no_transcript"
+        st("done", "done", files=files, report=report, warning=warn,
            finished=int(time.time()), elapsed=int(time.time()) - started)
         return 0
     except Exception as exc:  # noqa: BLE001
