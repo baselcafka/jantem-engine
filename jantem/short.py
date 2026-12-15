@@ -158,6 +158,7 @@ def build(args):
     out = os.path.join(outdir, f"{args.name} - short.mp4")
     with Timer("render"):
         render_short(args.input, wav, out, keeps, capdir, motdir, n_cap, n_mot,
+                     flash=bool(getattr(args, "flash", False)),
                      music=music_path, music_level=float(getattr(args, "music_level", 0.22)),
                      zoom=zoom_expr(emphasis_windows(words_w, keeps, 0.0,
                                                      win_end - win_start)))
@@ -193,7 +194,8 @@ def build(args):
     return 0
 
 
-def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, music=None, music_level=0.34):
+def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, music=None,
+                 music_level=0.34, flash=False):
     """One ffmpeg pass: trim/concat, vertical crop, zoom, caption and motion tracks."""
     work = os.path.dirname(out)
     parts, vlabels, alabels = [], [], []
@@ -220,6 +222,15 @@ def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, 
         idx = 3 if n_cap else 2
         parts.append(f"{label}[{idx}:v]overlay=0:0:format=auto[withmotion]")
         label = "[withmotion]"
+    if flash and len(keeps) > 1:
+        marks, t = [], 0.0
+        for (s0, e0) in keeps[:-1]:
+            t += max(0.0, e0 - s0)
+            marks.append(f"between(t,{max(0.0, t - 0.02):.3f},{t + 0.05:.3f})")
+        expr = "+".join(marks)
+        parts.append(f"{label}drawbox=x=0:y=0:w={W}:h={H}:color=white@0.85:t=fill:"
+                     f"enable='{expr}'[flash]")
+        label = "[flash]"
     parts.append(f"{label}null[vout]")
     if music:
         midx = 2 + (1 if n_cap else 0) + (1 if n_mot else 0)
@@ -270,6 +281,7 @@ def main(argv=None):
     ap.add_argument("--window-start", type=float, default=-1.0)
     ap.add_argument("--translate", action="store_true")
     ap.add_argument("--music", action="store_true")
+    ap.add_argument("--flash", action="store_true")
     ap.add_argument("--music-level", type=float, default=0.34)
     ap.add_argument("--palette", default="brand")
     ap.add_argument("--audio-strength", default="normal",

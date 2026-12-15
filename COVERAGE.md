@@ -30,7 +30,7 @@ Source list: https://editfast.shop/en/ (read 2026-12-15).
 - Flash / beat transitions: beat detection (librosa or aubio, both free) drives
   ffmpeg flash frames or `xfade`.
 - Wave / ripple / shock: ffmpeg `displace` with a generated displacement map.
-- Pixel: ffmpeg `pixelize` or `scale` down then up.
+- Pixel: LIVE as a mosaic background (`bg=pixel`), person kept sharp.
 - Text stretch / 3D shapes / animated titles: render text per frame with Pillow
   (the caption pipeline already draws Arabic correctly) and overlay.
 - Pop Out (head out of a card): needs person segmentation. Free route:
@@ -61,7 +61,7 @@ here, only an upload and an output. Do not fake them.
 
 ## Order I would build the missing ones
 
-1. Split screen and Pixel (cheap, pure ffmpeg).
+1. Split screen (needs a second source; pure ffmpeg).
 2. Beat-driven Flash and automatic SFX (one beat detector unlocks both).
 3. Pop Out via segmentation (biggest visual payoff for reels).
 4. Templates and the command grammar (makes the page feel like a tool, not a form).
