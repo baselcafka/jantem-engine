@@ -13,7 +13,7 @@ import sys
 from .bg import model_path, _segmenter
 from .util import log, probe
 
-CARD_TOP = 0.34       # where the card's top edge sits, as a fraction of height
+CARD_TOP = 0.32       # where the card's top edge sits, as a fraction of height
 CARD_BOTTOM = 0.965
 CARD_SIDE = 0.055
 BORDER = (201, 162, 39)   # gold, matches the app
@@ -107,13 +107,12 @@ def apply(src, dst, workdir="/tmp/jantem-popout", strength=1.0):
 
             # the person goes on top: inside the card, and above its top edge
             # so the head pops out of the card
-            m3 = mask[:, :, None]
-            above = np.zeros((sh, sw), np.float32)
-            above[:top + int(sh * 0.02), :] = 1.0
-            allow = above
-            allow[top:bottom, side:sw - side] = np.maximum(
-                allow[top:bottom, side:sw - side], card.astype(np.float32) / 255.0)
-            m_eff = (m3 * allow[:, :, None]).astype(np.float32)
+            # the person is drawn on top from the top of the frame down to the
+            # card's bottom edge, at full width, so his head pops out above the
+            # card and his shoulders are never clipped by the card's sides
+            allow = np.zeros((sh, sw), np.float32)
+            allow[:bottom, :] = 1.0
+            m_eff = (mask[:, :, None] * allow[:, :, None]).astype(np.float32)
             out = out * (1.0 - m_eff) + frame.astype(np.float32) * m_eff
             enc.stdin.write(np.clip(out, 0, 255).astype(np.uint8).tobytes())
             n += 1
