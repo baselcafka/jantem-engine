@@ -18,7 +18,7 @@ def load(model_size="base"):
 
 def transcribe(wav, model_size="base", language="ar", vad=None):
     model = load(model_size)
-    use_vad = (os.environ.get("JANTEM_VAD", "1") != "0") if vad is None else bool(vad)
+    use_vad = (os.environ.get("JANTEM_VAD", "0") != "0") if vad is None else bool(vad)
     segments, info = model.transcribe(
         wav, language=language, beam_size=5, word_timestamps=True,
         vad_filter=use_vad, vad_parameters={"min_silence_duration_ms": 400},
