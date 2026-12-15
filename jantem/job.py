@@ -186,6 +186,8 @@ def main():
                 "--name", os.path.splitext(name)[0]]
         if opts.get("cut") is False:
             argv.append("--no-cut")
+        if opts.get("flash") is True:
+            argv.append("--flash")
         if opts.get("fillers") is True:
             argv.append("--fillers")
         if opts.get("audio_strength") in ("soft", "normal", "strong"):
@@ -232,6 +234,8 @@ def main():
                 common.append("--music")
             if opts.get("fillers"):
                 common.append("--fillers")
+            if opts.get("flash") is True:
+                common.append("--flash")
             if opts.get("motion") is False:
                 common.append("--no-motion")
             if opts.get("thumb_text"):
