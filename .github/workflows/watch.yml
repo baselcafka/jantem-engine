@@ -52,6 +52,7 @@ jobs:
           INBOX_FOLDER_ID: ${{ secrets.INBOX_FOLDER_ID }}
           OUT_FOLDER_ID: ${{ secrets.OUT_FOLDER_ID }}
           STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
+          JANTEM_RNNN: assets/sh.rnnn
           WATCH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           JANTEM_WHISPER: ${{ vars.JANTEM_WHISPER || 'small' }}
         run: python -m jantem.watch
