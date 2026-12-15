@@ -27,13 +27,14 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: ffmpeg and Arabic fonts (best effort)
+      - name: ffmpeg and Arabic fonts (no apt update: it can hang)
         run: |
-          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/azure-cli.list || true
-          sudo apt-get update -qq -o Acquire::Retries=2 -o Acquire::http::Timeout=15 || echo "apt update failed, continuing"
-          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra libgl1 libegl1 libglib2.0-0 || echo "apt install failed, continuing"
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            timeout 150 sudo apt-get install -y -qq ffmpeg || echo "ffmpeg install failed"
+          fi
           ffmpeg -hide_banner -version | head -1
           ffmpeg -hide_banner -filters 2>/dev/null | grep -E " (arnndn|loudnorm) " || true
+          ls /usr/lib/x86_64-linux-gnu/libGL.so.1 >/dev/null 2>&1 || timeout 150 sudo apt-get install -y -qq libgl1 libegl1 libglib2.0-0 || echo "gl libs missing, mediapipe may fail"
       - name: python deps
         run: pip install -r requirements.txt
 
