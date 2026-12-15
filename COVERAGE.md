@@ -1,0 +1,67 @@
+# EditFast feature coverage
+
+EditFast (editfast.shop) is a Premiere Pro panel with 37 tools. This file maps
+every tool it names to what this project has, honestly: LIVE means built and
+proven by reading output frames or measuring; MISSING lists the free route that
+was identified for it; N/A means it only makes sense inside a Premiere timeline
+and has no equivalent on a phone upload page.
+
+Source list: https://editfast.shop/en/ (read 2026-12-15).
+
+## Live (built and proven)
+
+| EditFast tool | What we do | How it is proven |
+| --- | --- | --- |
+| Smart cut | silence removal, cut strength, filler words (امم/مم) | output frames + timing |
+| Captions | Arabic word-timed captions, Pillow + raqm, active word highlighted | frames |
+| Captions (English line) | `translate: true`, Argos offline, English line under the Arabic | frames |
+| Auto zoom | jump-cut punch-in, plus face-tracking reframe (`reframe`) | frames |
+| Speed Ramp (basic) | constant `speed` 1 / 1.25 / 1.5, pitch preserved | 20.1 s -> 13.4 s measured |
+| Stabilise | ffmpeg vidstab two-pass | 90% jitter reduction measured |
+| Sounds (partial) | generated music bed, sidechain-ducked | A/B: speech mean -17.4 -> -17.3 dB, p5 32 -> 40 |
+| Remove background (partial) | `bg=blur` background replacement, person sharp | frames |
+| Split Screen (partial) | `parts=N` splits one upload into N shorts | frames + multi-result page |
+| Platform safe zones (partial) | formats 9:16 and 1:1 | frames |
+| Thumbnail | caption thumbnail per output | frames |
+
+## Missing, with the free route identified
+
+- Split screen (real grid of clips): ffmpeg `xstack`/`hstack`.
+- Flash / beat transitions: beat detection (librosa or aubio, both free) drives
+  ffmpeg flash frames or `xfade`.
+- Wave / ripple / shock: ffmpeg `displace` with a generated displacement map.
+- Pixel: ffmpeg `pixelize` or `scale` down then up.
+- Text stretch / 3D shapes / animated titles: render text per frame with Pillow
+  (the caption pipeline already draws Arabic correctly) and overlay.
+- Pop Out (head out of a card): needs person segmentation. Free route:
+  rembg/U2Net or MediaPipe selfie segmentation (onnxruntime), then a card
+  composite with ffmpeg overlay.
+- Face retouch: approximate skin smoothing with a bilateral filter
+  (`ffmpeg -vf bilateral` or OpenCV), not a true retouch.
+- B-Roll library: free stock APIs (Pexels, Pixabay) fetched by keyword from the
+  transcript, overlaid on the cut points.
+- Sound effects library / automatic SFX: free sources (Pixabay sounds,
+  freesound API) placed on detected beats.
+- Speed ramp (curved): ffmpeg `setpts` with an eased curve per segment.
+- Trip on a map: static OSM map tiles + ffmpeg overlay of a moving marker.
+- AI Studio Voice (TTS): Piper or Coqui TTS, both free and CPU-capable.
+- Liquid glass / 3D carousel / motion presets: overlays drawn with Pillow or
+  ffmpeg filters; approximations, not the Premiere look.
+- Templates: presets stored on the page that fill the options JSON.
+- EditFast AI (plain-English "edit this"): ruled out as a real language model
+  on free CPU, but a small command grammar ("cut the silences", "make it 30 s",
+  "add music", "make it 9:16") could be parsed for free and mapped to the
+  existing options. Not built.
+
+## Not applicable on a phone upload page
+
+Multicam, tracking data, markers and search, project cleanup, "Your Library",
+Premiere timeline surgery. These act on a Premiere project; there is no project
+here, only an upload and an output. Do not fake them.
+
+## Order I would build the missing ones
+
+1. Split screen and Pixel (cheap, pure ffmpeg).
+2. Beat-driven Flash and automatic SFX (one beat detector unlocks both).
+3. Pop Out via segmentation (biggest visual payoff for reels).
+4. Templates and the command grammar (makes the page feel like a tool, not a form).

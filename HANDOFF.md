@@ -22,9 +22,17 @@ The user is Basel Roby (phone-only, Egyptian Arabic). He uses it now.
 | Live app repo | `baselcafka/montage` (GitHub Pages from `main`) |
 | Staging copy of the app | https://baselcafka.github.io/montage-preview/ (`baselcafka/montage-preview`) |
 | Engine (pipeline) | `baselcafka/jantem-engine`, `main` = live, `dev` = testing |
-| Drive inbox | `1SibrTfuP4EFpgAWsQuH15kocxBBTGQLU` |
-| Drive outbox | `1Uy7ZEjI6115Q_Vfh8DoRGal4mcdJ29Vn` |
-| Status file | `jantem-status.json` = `1xVfwzsp51z7VISRezzfrO4ECho0yJUhV` (in the outbox) |
+| Drive inbox | folder "جانتم - داخل" in his Drive, id in the repo secret `INBOX_FOLDER_ID` |
+| Drive outbox | folder "جانتم - خارج" in his Drive, id in the repo secret `OUT_FOLDER_ID` |
+| Status file | `jantem-status.json`, written into the outbox folder (look it up by name) |
+
+Folder and file ids are deliberately not written in this public file. Get them
+from the repo secrets (Settings -> Secrets -> Actions) or by listing his Drive by
+name with the OAuth token. The page itself carries the two folder ids in
+`app.js`, because a static page has to name the folders it talks to; that is only
+safe while both folders stay private to him (checked 2026-12-15: both folders
+and the status file are owner-only, not link-shared). Never make them
+link-shareable, and never paste ids into public docs again.
 
 The engine repo keeps its old name (`jantem`) for history. The product name is
 مونتاج / MONTAGE. Nothing user-facing says jantem, and the old `/jantem/` site
@@ -80,6 +88,22 @@ trusting the log:
   music flag changed: speech level unchanged (mean −17.4 → −17.3 dB) and the
   quietest half-second windows rose (min 23.6 → 33.4, 5th percentile 32 → 40),
   which is the bed filling the gaps.
+- English line under the Arabic (`translate: true`): a second line is drawn in
+  the same caption bar, translated offline with Argos Translate. Verified by
+  reading frames of a real job: Arabic line on top, English underneath, inside
+  the bar and readable. Honest limit: Argos gives the gist of Egyptian dialect,
+  not a polished translation, and the first job that uses it downloads the
+  model (~1 min), after which it is cached.
+- Per-short preview images on the multi-result page: each short row shows a
+  frame from that short's own video (Drive's per-file thumbnail, fetched with
+  the page's token). Verified by rendering a two-short result in the staging
+  page and reading the screenshot at 390 px; if the fetch fails the row falls
+  back to the old look.
+- One-line command box on the page: an Arabic or English sentence ("موسيقى
+  و٣ مقاطع و٤٥ ثانية واسرع") is parsed into the existing options, and the page
+  shows what it understood before the upload. It only sets options; it never
+  uploads. Verified on staging and live at 390 px. Length snaps up to the
+  nearest offered value (30/60/90).
 
 ## Notes on the music bed
 
@@ -90,9 +114,10 @@ the mix, redo it that way.
 
 ## Still missing
 
-- Caption translation (Arabic → English) — no offline route chosen yet.
-- Multi-part UI polish: the parts control exists, but each short has no preview
-  image of its own (only the shared thumbnail).
+See **COVERAGE.md** in this repo for the full map of EditFast's 37 tools:
+what is live and proven, what is missing with the free route identified, and what
+only makes sense inside a Premiere timeline (do not fake those).
+
 - The plain-English "edit this" agent that EditFast advertises has no honest
   free CPU route; it was ruled out and the user was told.
 
