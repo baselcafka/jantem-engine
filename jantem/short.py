@@ -1,0 +1,225 @@
+"""One upload in, one finished vertical short out.
+
+Cuts pauses/repeats/fillers, burns animated word-by-word Arabic captions,
+adds zooms on emphasis, a hook title, counting-number motion graphics and a
+thumbnail. Everything runs on ffmpeg + Pillow; no paid service is involved.
+"""
+import argparse
+import json
+import os
+import time
+
+from . import audio, asr, capvideo, cut, motion, thumb
+from .util import log, probe, run, Timer
+
+W, H, FPS = 1080, 1920, 30
+KEY_WORDS = ("أهم", "مهم", "خطأ", "غلط", "سر", "السر", "أكبر", "أصغر", "أول", "تاني",
+             "فلوس", "جنيه", "دولار", "بالمية", "%")
+
+
+def pick_window(words, duration, max_seconds):
+    """Whole video when it is short; otherwise the densest speaking window."""
+    if duration <= max_seconds:
+        return 0.0, duration
+    best, best_score = (0.0, min(max_seconds, duration)), -1.0
+    step = 5.0
+    t = 0.0
+    while t + max_seconds <= duration:
+        n = sum(1 for w in words if t <= w["s"] < t + max_seconds)
+        if n > best_score:
+            best_score, best = n, (t, t + max_seconds)
+        t += step
+    # snap the start back to the sentence-ish boundary just before it
+    start, end = best
+    for w in words:
+        if w["s"] <= start < w["e"]:
+            start = max(0.0, w["s"] - 0.25)
+            break
+    return start, min(end, duration)
+
+
+def emphasis_windows(words, keeps, win_start, win_end, limit=3):
+    """Where to punch in: keyword and number words, mapped to edited time."""
+    picked = []
+    for w in words:
+        if not (win_start <= w["s"] < win_end):
+            continue
+        t = w["w"].strip()
+        if t in motion.NUMBERS or any(k in t for k in KEY_WORDS):
+            picked.append(w["s"])
+        if len(picked) >= limit * 2:
+            break
+    out = []
+    for t in picked:
+        if all(abs(t - p) > 4 for p in out):
+            out.append(t)
+        if len(out) >= limit:
+            break
+    windows = []
+    for t in out:
+        et = cut.remap(t, keeps)
+        if et > 0.4:
+            windows.append((int(max(0, et - 0.3) * FPS), int((et + 1.4) * FPS)))
+    return windows
+
+
+def zoom_expr(windows):
+    if not windows:
+        return None
+    terms = []
+    for f0, f1 in windows:
+        terms.append(f"min(1,max(0,min((on-{f0})/10,({f1}-on)/10)))")
+    shape = "+".join(terms)
+    return f"1+0.085*min(1,{shape})"
+
+
+def build(args):
+    info = probe(args.input)
+    duration = info["duration"]
+    log(f"source {info}")
+    os.makedirs(args.workdir, exist_ok=True)
+    outdir = os.path.join(args.workdir, "out")
+    os.makedirs(outdir, exist_ok=True)
+    wav = os.path.join(args.workdir, "speech.wav")
+    with Timer("audio"):
+        audio.extract(wav, args.rnnn, args.input, strength=args.audio_strength)
+    with Timer("asr"):
+        words, tinfo = asr.transcribe(wav, args.whisper)
+    log(f"transcript {len(words)} words lang={tinfo.get('language')}")
+
+    win_start, win_end = pick_window(words, duration, args.max_seconds)
+    log(f"window {win_start:.1f}-{win_end:.1f}s")
+
+    sil = audio.detect_silence(wav, -30.0, 0.6)
+    sil_w = [(max(0.0, s - win_start), max(0.0, e - win_start)) for s, e in sil
+             if e > win_start and s < win_end]
+    words_w = [{"w": w["w"], "s": w["s"] - win_start, "e": w["e"] - win_start}
+               for w in words if w["e"] > win_start and w["s"] < win_end]
+    plan = cut.plan(sil_w, words_w, win_end - win_start, fillers=args.fillers)
+    keeps = plan["keeps"]
+    log(f"cuts {len(plan['cuts'])} removed {plan['removed']}s -> {len(keeps)} segments")
+    edited_len = sum(e - s for s, e in keeps)
+
+    capdir = os.path.join(args.workdir, "caps")
+    motdir = os.path.join(args.workdir, "mot")
+    with Timer("captions"):
+        n_cap = capvideo.render_track(words_w, capdir, W, H, FPS, 0.0, win_end - win_start,
+                                      palette=args.palette, bottom_ratio=0.20,
+                                      blank_before=0.0 if args.no_motion else motion.HOOK_SECONDS)
+    n_mot = 0
+    if not args.no_motion:
+        with Timer("motion"):
+            n_mot = motion.render_track(words_w, motdir, W, H, FPS, 0.0,
+                                        win_end - win_start, palette=args.palette)
+
+    out = os.path.join(outdir, f"{args.name} - short.mp4")
+    with Timer("render"):
+        render_short(args.input, wav, out, keeps, capdir, motdir, n_cap, n_mot,
+                     zoom=zoom_expr(emphasis_windows(words_w, keeps, 0.0,
+                                                     win_end - win_start)))
+
+    thumb_path = None
+    if not args.no_thumb:
+        try:
+            frame = thumb.pick_frame(args.input, duration, args.workdir)
+            hook = (args.thumb_text or "").strip() or motion.hook_text(words_w, 0.0,
+                                                                       win_end - win_start)
+            thumb_path = thumb.make(frame, os.path.join(outdir, f"{args.name} - thumb.jpg"),
+                                    hook, args.workdir)
+        except Exception as exc:  # noqa: BLE001
+            log(f"thumbnail failed: {exc}")
+
+    report = {
+        "mode": "short",
+        "source": {"duration": round(duration, 1), "width": info["width"],
+                   "height": info["height"], "size": info["size"]},
+        "window": [round(win_start, 1), round(win_end, 1)],
+        "output": {"path": out, "size": os.path.getsize(out),
+                   "duration": round(probe(out)["duration"], 1), "frame": [W, H]},
+        "cuts": {"total": len(plan["cuts"]), "removed": plan["removed"],
+                 "fillers": plan.get("filler_cuts", 0), "segments": len(keeps)},
+        "captions": n_cap, "motion_frames": n_mot,
+        "thumbnail": thumb_path,
+        "asr_ok": bool(words),
+        "elapsed": round(time.time() - args.t0, 1),
+    }
+    with open(os.path.join(outdir, "report.json"), "w", encoding="utf-8") as f:
+        json.dump(report, f, ensure_ascii=False, indent=2)
+    print(json.dumps(report, ensure_ascii=False))
+    return 0
+
+
+def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None):
+    """One ffmpeg pass: trim/concat, vertical crop, zoom, caption and motion tracks."""
+    work = os.path.dirname(out)
+    parts, vlabels, alabels = [], [], []
+    for i, (s, e) in enumerate(keeps):
+        parts.append(f"[0:v]trim=start={s:.3f}:end={e:.3f},setpts=PTS-STARTPTS,fps={FPS},"
+                     f"settb=AVTB,format=yuv420p[v{i}]")
+        parts.append(f"[1:a]atrim=start={s:.3f}:end={e:.3f},asetpts=PTS-STARTPTS[a{i}]")
+        vlabels.append(f"[v{i}]")
+        alabels.append(f"[a{i}]")
+    n = len(keeps)
+    parts.append("".join(vlabels) + f"concat=n={n}:v=1:a=0[cv]")
+    parts.append("".join(alabels) + f"concat=n={n}:v=0:a=1[ca]")
+    parts.append(f"[cv]scale={W}:{H}:force_original_aspect_ratio=increase,"
+                 f"crop={W}:{H},setsar=1[base]")
+    label = "[base]"
+    if zoom:
+        parts.append(f"{label}zoompan=z='{zoom}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+                     f":d=1:s={W}x{H}:fps={FPS}[zoomed]")
+        label = "[zoomed]"
+    if n_cap:
+        parts.append(f"{label}[2:v]overlay=0:0:format=auto[withcaps]")
+        label = "[withcaps]"
+    if n_mot:
+        idx = 3 if n_cap else 2
+        parts.append(f"{label}[{idx}:v]overlay=0:0:format=auto[withmotion]")
+        label = "[withmotion]"
+    parts.append(f"{label}null[vout]")
+    parts.append("[ca]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,"
+                 "aformat=sample_fmts=fltp:channel_layouts=stereo[aout]")
+    script = os.path.join(work, "graph.txt")
+    with open(script, "w", encoding="utf-8") as f:
+        f.write(";\n".join(parts))
+
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-nostats", "-i", src,
+           "-i", wav]
+    if n_cap:
+        cmd += ["-framerate", str(FPS), "-start_number", "0", "-i",
+                os.path.join(capdir, "cap_%05d.png")]
+    if n_mot:
+        cmd += ["-framerate", str(FPS), "-start_number", "0", "-i",
+                os.path.join(motdir, "mot_%05d.png")]
+    cmd += ["-filter_complex_script", script, "-map", "[vout]", "-map", "[aout]",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
+            "-pix_fmt", "yuv420p", "-profile:v", "high", "-level", "4.2",
+            "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
+            "-movflags", "+faststart", "-shortest", out]
+    run(cmd, timeout=7200)
+    return probe(out)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--input", required=True)
+    ap.add_argument("--workdir", default="/tmp/jantem-work")
+    ap.add_argument("--name", default="video")
+    ap.add_argument("--whisper", default=os.environ.get("JANTEM_WHISPER", "small"))
+    ap.add_argument("--max-seconds", type=float, default=90.0)
+    ap.add_argument("--palette", default="brand")
+    ap.add_argument("--audio-strength", default="normal",
+                    choices=["soft", "normal", "strong"])
+    ap.add_argument("--thumb-text", default="")
+    ap.add_argument("--rnnn", default=None)
+    ap.add_argument("--fillers", action="store_true")
+    ap.add_argument("--no-motion", action="store_true")
+    ap.add_argument("--no-thumb", action="store_true")
+    args = ap.parse_args(argv)
+    args.t0 = time.time()
+    return build(args)
+
+
+if __name__ == "__main__":
+    import sys
+    sys.exit(main())

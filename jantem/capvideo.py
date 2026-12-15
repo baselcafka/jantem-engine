@@ -1,0 +1,200 @@
+"""Animated word-by-word Arabic captions rendered as a transparent frame track.
+
+One PNG per output frame, written as a numbered sequence that ffmpeg reads
+directly. Frames repeat while a word is active, so the cost is one render per
+word state, not per frame. Pillow with raqm does the Arabic shaping; libass on
+the runner has no bidi, so it never touches text.
+"""
+import os
+import shutil
+
+from PIL import Image, ImageDraw, ImageFont
+
+from .brand import FONTS_DIR
+from .util import log
+
+PALETTES = {
+    "brand":  dict(text="FFFFFF", active="EFCF74", outline="0B0908", bar="0B0908", accent="C9A227"),
+    "coffee": dict(text="F6EDE3", active="D9A566", outline="2A1B12", bar="2A1B12", accent="6F4E37"),
+    "midnight": dict(text="EAF2FF", active="7FB2FF", outline="070B14", bar="070B14", accent="3F6FB5"),
+    "bold":   dict(text="FFFFFF", active="FFD84D", outline="000000", bar="000000", accent="FFD84D"),
+    "light":  dict(text="1A1614", active="8A5A2B", outline="F3EAE0", bar="F3EAE0", accent="8A5A2B"),
+}
+
+MAX_WORDS_PER_CARD = 3
+
+
+def _font(size):
+    for name in ("NotoNaskhArabic[wght].ttf", "NotoNaskhArabic-Bold.ttf", "ArefRuqaa-Bold.ttf"):
+        p = os.path.join(FONTS_DIR, name)
+        if os.path.exists(p):
+            try:
+                f = ImageFont.truetype(p, size)
+                try:
+                    f.set_variation_by_axes([700])
+                except Exception:  # noqa: BLE001
+                    pass
+                return f
+            except OSError:
+                continue
+    return ImageFont.load_default()
+
+
+def _rgb(h):
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def build_cards(words, start, end):
+    """Group words inside the window into short cards, keeping real timings."""
+    inside = [w for w in words if w["e"] > start and w["s"] < end]
+    cards, cur = [], []
+    for w in inside:
+        cur.append(w)
+        gap = 0.0
+        if len(cur) > 1:
+            gap = w["s"] - cur[-2]["e"]
+        if len(cur) >= MAX_WORDS_PER_CARD or gap > 0.6:
+            cards.append(cur)
+            cur = []
+    if cur:
+        cards.append(cur)
+    out = []
+    for c in cards:
+        s = max(start, c[0]["s"] - 0.05)
+        e = min(end, c[-1]["e"] + 0.18)
+        if e - s < 0.2:
+            e = s + 0.2
+        out.append({"start": s, "end": e, "words": c})
+    return out
+
+
+def _layout(d, words, size, max_w, gap_ratio=0.30, stroke_ratio=0.09):
+    """Shrink the type until the line fits, then split into two lines if needed."""
+    def measure(ws, sz):
+        f = _font(sz)
+        gap = sz * gap_ratio
+        stroke = sz * stroke_ratio
+        w = sum(d.textlength(x["w"], font=f, direction="rtl", language="ar") for x in ws)
+        w += gap * max(0, len(ws) - 1) + stroke * 2
+        return w
+
+    sz = size
+    while sz > size * 0.6 and measure(words, sz) > max_w:
+        sz = int(sz * 0.94)
+    if measure(words, sz) <= max_w or len(words) == 1:
+        return sz, [words]
+    half = (len(words) + 1) // 2
+    lines = [words[:half], words[half:]]
+    while sz > size * 0.6 and max(measure(l, sz) for l in lines) > max_w:
+        sz = int(sz * 0.94)
+    return sz, lines
+
+
+def draw_card(width, height, card, active_idx, palette="brand", bottom_ratio=0.22,
+              scale=1.0):
+    pal = PALETTES.get(palette, PALETTES["brand"])
+    img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    base = max(18, int(round(height * 0.058 * scale)))
+    max_w = int(width * 0.86)
+    size, lines = _layout(d, card["words"], base, max_w)
+
+    gap = size * 0.34
+    stroke = max(2, int(size * 0.09))
+    line_h = int(size * 1.45)
+    block_h = line_h * len(lines)
+    bottom = int(height * (1 - bottom_ratio))
+    top = bottom - block_h
+
+    widest = 0
+    for line in lines:
+        w = sum(d.textlength(x["w"], font=_font(size), direction="rtl", language="ar")
+                for x in line) + gap * max(0, len(line) - 1)
+        widest = max(widest, w)
+    pad_x = int(size * 0.7)
+    pad_y = int(size * 0.30)
+    box = [int((width - widest) / 2) - pad_x, top - pad_y,
+           int((width + widest) / 2) + pad_x, bottom + pad_y]
+    d.rounded_rectangle(box, radius=max(12, size // 3), fill=_rgb(pal["bar"]) + (178,))
+
+    idx = 0
+    for line in lines:
+        total = sum(d.textlength(x["w"], font=_font(size), direction="rtl", language="ar")
+                    for x in line) + gap * max(0, len(line) - 1)
+        x = width / 2 + total / 2
+        for w in line:
+            txt = w["w"]
+            active = idx == active_idx
+            fnt = _font(int(size * 1.05)) if active else _font(size)
+            ww = d.textlength(txt, font=fnt, direction="rtl", language="ar")
+            col = _rgb(pal["active"] if active else pal["text"])
+            d.text((x - ww / 2, top + int(size * 1.02)),
+                   txt, font=fnt, fill=col, anchor="ms", direction="rtl", language="ar",
+                   stroke_width=stroke, stroke_fill=_rgb(pal["outline"]))
+            x -= ww + gap
+            idx += 1
+        top += line_h
+    return img
+
+
+def render_track(words, outdir, width, height, fps, start, end, palette="brand",
+                 bottom_ratio=0.22, style="clean", max_frames=4000, blank_before=0.0):
+    """Write cap_%05d.png for every frame of [start, end). Returns the count."""
+    os.makedirs(outdir, exist_ok=True)
+    total = int(round((end - start) * fps))
+    if total <= 0:
+        return 0
+    cards = build_cards(words, start, end)
+    if not cards:
+        return 0
+    # frame -> (card index, active word index)
+    plan = [None] * total
+    for ci, card in enumerate(cards):
+        f0 = max(0, int((card["start"] - start) * fps))
+        f1 = min(total, int((card["end"] - start) * fps))
+        if f1 <= f0:
+            f1 = min(total, f0 + 1)
+        n = len(card["words"])
+        for f in range(f0, f1):
+            # split the card's frames across its words by their real timing
+            t = start + f / fps
+            act = 0
+            for wi, w in enumerate(card["words"]):
+                if t >= w["s"] - 0.02:
+                    act = wi
+            plan[f] = (ci, act if n > 1 else 0)
+
+    if total > max_frames:
+        step = total / float(max_frames)
+        for f in range(total):
+            if plan[f] is None:
+                continue
+            src = plan[int(f / step) if int(f / step) < total else total - 1]
+            plan[f] = src or plan[f]
+
+    blank = os.path.join(outdir, "_blank.png")
+    Image.new("RGBA", (width, height), (0, 0, 0, 0)).save(blank)
+    cache, written = {}, 0
+    BLANK = (-1, -1)
+    prev = BLANK
+    for f in range(total):
+        if (f / fps) < blank_before:
+            state = BLANK
+        else:
+            state = plan[f] if plan[f] is not None else prev
+        if state[0] == -1:
+            src = blank
+        else:
+            if state not in cache:
+                card = cards[state[0]]
+                img = draw_card(width, height, card, state[1], palette=palette,
+                                bottom_ratio=bottom_ratio)
+                pth = os.path.join(outdir, "_state_%d_%d.png" % state)
+                img.save(pth)
+                cache[state] = pth
+            src = cache[state]
+        shutil.copyfile(src, os.path.join(outdir, "cap_%05d.png" % f))
+        prev = state
+        written += 1
+    log(f"caption track: {len(cards)} cards, {len(cache)} states, {written} frames")
+    return written
