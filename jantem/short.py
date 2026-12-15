@@ -126,9 +126,17 @@ def build(args):
     capdir = os.path.join(args.workdir, "caps")
     motdir = os.path.join(args.workdir, "mot")
     with Timer("captions"):
+        translator = None
+        if getattr(args, "translate", False):
+            try:
+                from . import translate as trlib
+                translator = trlib.translate_lines
+            except Exception as exc:  # noqa: BLE001
+                log(f"translation unavailable: {exc}")
         n_cap = capvideo.render_track(words_w, capdir, W, H, FPS, 0.0, win_end - win_start,
                                       palette=args.palette, bottom_ratio=0.20,
-                                      blank_before=0.0 if args.no_motion else motion.HOOK_SECONDS)
+                                      blank_before=0.0 if args.no_motion else motion.HOOK_SECONDS,
+                                      translate=translator)
     n_mot = 0
     if not args.no_motion:
         with Timer("motion"):
@@ -260,6 +268,7 @@ def main(argv=None):
     ap.add_argument("--whisper", default=os.environ.get("JANTEM_WHISPER", "small"))
     ap.add_argument("--max-seconds", type=float, default=90.0)
     ap.add_argument("--window-start", type=float, default=-1.0)
+    ap.add_argument("--translate", action="store_true")
     ap.add_argument("--music", action="store_true")
     ap.add_argument("--music-level", type=float, default=0.34)
     ap.add_argument("--palette", default="brand")
