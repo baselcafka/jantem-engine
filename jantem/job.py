@@ -139,6 +139,16 @@ def main():
             opts = read_options(meta)
         if opts.get("vad") is False:
             os.environ["JANTEM_VAD"] = "0"
+        if opts.get("reframe"):
+            try:
+                st("processing", "reframe")
+                from . import reframe as rflib
+                tracked = os.path.join(workdir, "reframed.mp4")
+                rflib.reframe(src, tracked, os.path.join(workdir, "rfwork"))
+                src = tracked
+                st("processing", "process")
+            except Exception as exc:  # noqa: BLE001
+                log(f"reframe failed, keeping the original framing: {exc}")
         bg_mode = str(opts.get("bg") or "").strip()
         if bg_mode in ("blur", "dark", "ink", "sand"):
             try:
