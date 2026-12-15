@@ -121,7 +121,9 @@ def main():
     started = time.time()
     log(f"watcher up: poll={POLL_SECONDS}s max={MAX_HOURS}h")
     idle = 0
+    polls = 0
     while True:
+        polls += 1
         elapsed_h = (time.time() - started) / 3600.0
         if elapsed_h >= MAX_HOURS:
             log(f"watcher handing over after {elapsed_h:.2f}h")
@@ -157,10 +159,10 @@ def main():
                         pass
                 continue
             idle += 1
-            if idle % 15 == 1:
-                log(f"idle {elapsed_h:.2f}h, nothing in the inbox")
+            # heartbeat: every poll says it ran, so a silent stall is visible
+            log(f"poll #{polls} ok, 0 waiting, {elapsed_h:.2f}h, idle {idle}")
         except Exception as exc:  # noqa: BLE001
-            log(f"loop error: {exc}")
+            log(f"poll #{polls} FAILED: {type(exc).__name__}: {exc}")
         time.sleep(POLL_SECONDS)
 
 
