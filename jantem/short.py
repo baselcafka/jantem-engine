@@ -6,6 +6,7 @@ thumbnail. Everything runs on ffmpeg + Pillow; no paid service is involved.
 """
 import argparse
 import json
+import json
 import os
 import time
 
@@ -83,11 +84,33 @@ def build(args):
     wav = os.path.join(args.workdir, "speech.wav")
     with Timer("audio"):
         audio.extract(wav, args.rnnn, args.input, strength=args.audio_strength)
-    with Timer("asr"):
-        words, tinfo = asr.transcribe(wav, args.whisper)
+    cache = os.path.join(args.workdir, "words.json")
+    words, tinfo = [], {}
+    if os.path.exists(cache):
+        try:
+            with open(cache, encoding="utf-8") as f:
+                saved = json.load(f)
+            if saved.get("input") == os.path.basename(args.input) and saved.get("whisper") == args.whisper:
+                words, tinfo = saved["words"], saved.get("info", {})
+                log(f"transcript cache hit: {len(words)} words")
+        except Exception as exc:  # noqa: BLE001
+            log(f"transcript cache unreadable: {exc}")
+    if not words:
+        with Timer("asr"):
+            words, tinfo = asr.transcribe(wav, args.whisper)
+        try:
+            with open(cache, "w", encoding="utf-8") as f:
+                json.dump({"input": os.path.basename(args.input), "whisper": args.whisper,
+                           "words": words, "info": tinfo}, f, ensure_ascii=False)
+        except Exception as exc:  # noqa: BLE001
+            log(f"transcript cache write failed: {exc}")
     log(f"transcript {len(words)} words lang={tinfo.get('language')}")
 
-    win_start, win_end = pick_window(words, duration, args.max_seconds)
+    if getattr(args, "window_start", -1) >= 0:
+        win_start = float(args.window_start)
+        win_end = min(win_start + args.max_seconds, duration)
+    else:
+        win_start, win_end = pick_window(words, duration, args.max_seconds)
     log(f"window {win_start:.1f}-{win_end:.1f}s")
 
     sil = audio.detect_silence(wav, -30.0, 0.6)
@@ -211,6 +234,7 @@ def main(argv=None):
     ap.add_argument("--name", default="video")
     ap.add_argument("--whisper", default=os.environ.get("JANTEM_WHISPER", "small"))
     ap.add_argument("--max-seconds", type=float, default=90.0)
+    ap.add_argument("--window-start", type=float, default=-1.0)
     ap.add_argument("--palette", default="brand")
     ap.add_argument("--audio-strength", default="normal",
                     choices=["soft", "normal", "strong"])

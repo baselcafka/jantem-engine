@@ -11,7 +11,7 @@ import traceback
 from . import drive as drivelib
 from . import main as pipeline
 from . import short as shortpipe
-from .util import log
+from .util import log, probe
 
 APP_REPO = os.environ.get("APP_REPO", "baselcafka/jantem")
 STATUS_BRANCH = os.environ.get("STATUS_BRANCH", "status")
@@ -192,22 +192,49 @@ def main():
             argv += ["--speed", str(float(opts["speed"]))]
         log(f"options: {opts}")
         if opts.get("mode", "short") == "short":
-            sargv = ["--input", src, "--workdir", workdir,
-                     "--name", os.path.splitext(name)[0],
-                     "--palette", str(opts.get("palette", "brand")),
-                     "--audio-strength", str(opts.get("audio_strength", "normal")),
-                     "--max-seconds", str(float(opts.get("max_seconds", 90)))]
+            parts = 1
+            try:
+                parts = max(1, min(6, int(opts.get("parts") or 1)))
+            except (TypeError, ValueError):
+                parts = 1
+            total = probe(src)["duration"] or 0.0
+            base = ["--input", src, "--workdir", workdir,
+                    "--palette", str(opts.get("palette", "brand")),
+                    "--audio-strength", str(opts.get("audio_strength", "normal")),
+                    "--max-seconds", str(float(opts.get("max_seconds", 90)))]
             if opts.get("asr") in ("tiny", "base", "small", "medium", "large-v3"):
-                sargv += ["--whisper", str(opts["asr"])]
+                base += ["--whisper", str(opts["asr"])]
             if opts.get("fillers"):
-                sargv.append("--fillers")
+                base.append("--fillers")
             if opts.get("motion") is False:
-                sargv.append("--no-motion")
+                base.append("--no-motion")
             if opts.get("thumb_text"):
-                sargv += ["--thumb-text", str(opts["thumb_text"])[:80]]
+                base += ["--thumb-text", str(opts["thumb_text"])[:80]]
             if os.environ.get("JANTEM_RNNN"):
-                sargv += ["--rnnn", os.environ["JANTEM_RNNN"]]
-            code = shortpipe.main(sargv)
+                base += ["--rnnn", os.environ["JANTEM_RNNN"]]
+            stem = os.path.splitext(name)[0]
+            span = float(opts.get("max_seconds", 90))
+            produced = []
+            for i in range(parts):
+                tag = "" if parts == 1 else f" p{i + 1}"
+                sargv = list(base) + ["--name", stem + tag]
+                if parts > 1:
+                    start_at = i * span
+                    if start_at + 5 > total:
+                        break
+                    sargv += ["--window-start", f"{start_at:.2f}"]
+                log(f"part {i + 1}/{parts}: {stem + tag}")
+                code = shortpipe.main(sargv)
+                if code != 0:
+                    log(f"part {i + 1} exited {code}")
+                    continue
+                for cand in (f"{stem + tag} - short.mp4", f"{stem + tag} - cut.mp4"):
+                    path = os.path.join(workdir, "out", cand)
+                    if os.path.exists(path):
+                        produced.append((tag, path))
+                        break
+            if not produced:
+                raise RuntimeError("render produced no video file")
         else:
             code = pipeline.main(argv)
         outdir = os.path.join(workdir, "out")
@@ -215,16 +242,17 @@ def main():
             report = json.load(f)
         st("processing", "upload", report=report)
         stem = os.path.splitext(name)[0]
-        video = None
-        for cand in (f"{stem} - short.mp4", f"{stem} - cut.mp4", f"{stem} - جانتم.mp4"):
-            if os.path.exists(os.path.join(outdir, cand)):
-                video = os.path.join(outdir, cand)
-                break
-        if not video:
-            raise RuntimeError("render produced no video file")
-        up = d.upload(video, outbox, name=f"{stem} - cut.mp4", mime="video/mp4",
-                      description="Edited by the app")
-        files = [{"kind": "video", "id": up.get("id"), "name": f"{stem} - cut.mp4"}]
+        if opts.get("mode", "short") == "short":
+            uploads = produced
+        else:
+            uploads = [("", os.path.join(outdir, f"{stem} - cut.mp4"))]
+        files = []
+        up = None
+        for tag, path in uploads:
+            label = f"{stem}{tag} - cut.mp4"
+            up = d.upload(path, outbox, name=label, mime="video/mp4",
+                          description="Edited by the app")
+            files.append({"kind": "video", "id": up.get("id"), "name": label})
         thumb = None
         for cand in (f"{stem} - thumb.jpg", f"{stem} - ثمبنيل.jpg"):
             if os.path.exists(os.path.join(outdir, cand)):
@@ -233,7 +261,8 @@ def main():
         if thumb:
             t = d.upload(thumb, outbox, name=f"{stem} - thumb.jpg", mime="image/jpeg")
             files.append({"kind": "thumb", "id": t.get("id"), "name": f"{stem} - thumb.jpg"})
-        d.set_app_properties(file_id, {"jantem_state": "done", "jantem_out": str(up.get("id"))})
+        d.set_app_properties(file_id, {"jantem_state": "done",
+                                       "jantem_out": str((up or {}).get("id"))})
         warn = None if report.get("asr_ok", True) else "no_transcript"
         elapsed = int(time.time()) - started
         entry = {"name": name, "file_id": file_id, "files": files,
