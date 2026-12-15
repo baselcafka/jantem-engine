@@ -86,6 +86,11 @@ trusting the log:
   the bar and readable. Honest limit: Argos gives the gist of Egyptian dialect,
   not a polished translation, and the first job that uses it downloads the
   model (~1 min), after which it is cached.
+- Per-short preview images on the multi-result page: each short row shows a
+  frame from that short's own video (Drive's per-file thumbnail, fetched with
+  the page's token). Verified by rendering a two-short result in the staging
+  page and reading the screenshot at 390 px; if the fetch fails the row falls
+  back to the old look.
 
 ## Notes on the music bed
 
@@ -96,8 +101,6 @@ the mix, redo it that way.
 
 ## Still missing
 
-- Multi-part UI polish: the parts control exists, but each short has no preview
-  image of its own (only the shared thumbnail).
 - The plain-English "edit this" agent that EditFast advertises has no honest
   free CPU route; it was ruled out and the user was told.
 
