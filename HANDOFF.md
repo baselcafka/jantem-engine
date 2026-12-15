@@ -22,9 +22,17 @@ The user is Basel Roby (phone-only, Egyptian Arabic). He uses it now.
 | Live app repo | `baselcafka/montage` (GitHub Pages from `main`) |
 | Staging copy of the app | https://baselcafka.github.io/montage-preview/ (`baselcafka/montage-preview`) |
 | Engine (pipeline) | `baselcafka/jantem-engine`, `main` = live, `dev` = testing |
-| Drive inbox | `1SibrTfuP4EFpgAWsQuH15kocxBBTGQLU` |
-| Drive outbox | `1Uy7ZEjI6115Q_Vfh8DoRGal4mcdJ29Vn` |
-| Status file | `jantem-status.json` = `1xVfwzsp51z7VISRezzfrO4ECho0yJUhV` (in the outbox) |
+| Drive inbox | folder "جانتم - داخل" in his Drive, id in the repo secret `INBOX_FOLDER_ID` |
+| Drive outbox | folder "جانتم - خارج" in his Drive, id in the repo secret `OUT_FOLDER_ID` |
+| Status file | `jantem-status.json`, written into the outbox folder (look it up by name) |
+
+Folder and file ids are deliberately not written in this public file. Get them
+from the repo secrets (Settings -> Secrets -> Actions) or by listing his Drive by
+name with the OAuth token. The page itself carries the two folder ids in
+`app.js`, because a static page has to name the folders it talks to; that is only
+safe while both folders stay private to him (checked 2026-12-15: both folders
+and the status file are owner-only, not link-shared). Never make them
+link-shareable, and never paste ids into public docs again.
 
 The engine repo keeps its old name (`jantem`) for history. The product name is
 مونتاج / MONTAGE. Nothing user-facing says jantem, and the old `/jantem/` site
