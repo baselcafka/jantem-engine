@@ -149,6 +149,15 @@ def main():
                 st("processing", "process")
             except Exception as exc:  # noqa: BLE001
                 log(f"reframe failed, keeping the original framing: {exc}")
+        if opts.get("stabilise"):
+            try:
+                st("processing", "stabilise")
+                from . import stabilise as stblib
+                steady = os.path.join(workdir, "steady.mp4")
+                src = stblib.apply(src, steady, os.path.join(workdir, "stabwork"))
+                st("processing", "process")
+            except Exception as exc:  # noqa: BLE001
+                log(f"stabilise failed, keeping the original: {exc}")
         try:
             spd = float(opts.get("speed") or 1.0)
         except (TypeError, ValueError):
