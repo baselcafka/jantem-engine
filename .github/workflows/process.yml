@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: ffmpeg and Arabic fonts (no apt update: it can hang)
+      - name: ffmpeg and Arabic fonts present
         run: |
           if ! command -v ffmpeg >/dev/null 2>&1; then
             timeout 150 sudo apt-get install -y -qq ffmpeg || echo "ffmpeg install failed"
