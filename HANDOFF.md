@@ -1,0 +1,149 @@
+# Handoff — Montage (the EditFast-style app)
+
+Written for whoever picks this up next. Read this before changing anything: one
+of the addresses below is in a real user's hands.
+
+## What this is
+
+A phone-first web app that takes one uploaded video and returns a finished
+vertical short: hook title, word-by-word Arabic captions, silence cutting,
+audio cleanup, optional background replacement, face-tracking reframe, speed
+change, stabilisation, and a thumbnail. All processing happens on GitHub
+Actions runners, not on the phone. Nothing is paid: ffmpeg, faster-whisper,
+MediaPipe, Pillow.
+
+The user is Basel Roby (phone-only, Egyptian Arabic). He uses it now.
+
+## Where everything lives
+
+| Thing | Address |
+| --- | --- |
+| Live app (in use) | https://baselcafka.github.io/montage/ |
+| Live app repo | `baselcafka/montage` (GitHub Pages from `main`) |
+| Staging copy of the app | https://baselcafka.github.io/montage-preview/ (`baselcafka/montage-preview`) |
+| Engine (pipeline) | `baselcafka/jantem-engine`, `main` = live, `dev` = testing |
+| Drive inbox | `1SibrTfuP4EFpgAWsQuH15kocxBBTGQLU` |
+| Drive outbox | `1Uy7ZEjI6115Q_Vfh8DoRGal4mcdJ29Vn` |
+| Status file | `jantem-status.json` = `1xVfwzsp51z7VISRezzfrO4ECho0yJUhV` (in the outbox) |
+
+The engine repo keeps its old name (`jantem`) for history. The product name is
+مونتاج / MONTAGE. Nothing user-facing says jantem, and the old `/jantem/` site
+is deliberately unpublished (404).
+
+## The rule that matters most
+
+The live page and engine `main` are in use. Do not test there.
+
+- Page changes: edit, push to `montage-preview`, read it at 390x844 in the
+  cloud browser, then copy the same files to `montage`.
+- Engine changes: push to `dev`, dispatch `process.yml` with `ref: dev` and a
+  real file id, read the output frames, then push the same tree to `main`.
+
+## How a job flows
+
+1. The page asks Google for a Drive token (Identity Services popup, no redirect
+   URI), uploads the file into the inbox, and writes the job options into the
+   file's **description** as `jantem:{"mode":"short",...}`.
+2. `watch.yml` (workflow id `455337375`) is one long-lived run that polls the
+   inbox and, for each new file, **dispatches a fresh `process.yml` run** with
+   that file id. Fresh worker per job = the job always runs the latest code.
+3. `process.yml` runs `python -m jantem.job`: download → optional stages
+   (stabilise, speed, reframe, background) → `short.py` (audio, ASR, cuts,
+   captions, motion, render, thumbnail) → upload to the outbox → update the
+   status file.
+4. The page polls the status file and shows the result (or the list of shorts).
+
+Options the engine honours today (all optional):
+`mode` (short), `max_seconds`, `parts`, `asr` (tiny/base/small/medium/large-v3),
+`fillers`, `clean`, `audio_strength`, `palette`, `motion`, `thumb_text`,
+`bg` (blur/dark/ink/sand), `reframe`, `speed` (0.5–2.0), `stabilise`.
+
+## What is proven, and how
+
+Each of these was verified by reading real output frames (or measuring), not by
+trusting the log:
+
+- Hook title = the headline the user typed (not words picked from ASR).
+- Word-by-word Arabic captions, joined letters, active word in gold.
+- Silence cutting, audio cleanup, thumbnail with caption.
+- Background replacement (`bg=blur`): person sharp, room softened; when nobody
+  is in shot the whole frame softens.
+- Face-tracking reframe (`reframe=true`): crop window follows the face.
+- Shorts split (`parts=N`): several outputs per upload, transcript computed
+  once and cached; the page lists each short with its own download link.
+- Speed (`speed=1.5`): 20.1 s source → 13.4 s output, pitch preserved, captions
+  still aligned.
+- Stabilise: measured on a deliberately shaky clip, mean inter-frame movement
+  10.8 px → 1.0 px (90% of the shake removed), render clean.
+
+## On the test branch, not on the page
+
+- **Music bed** (`jantem/music.py`, ducking in `short.py` → `render_short`).
+  It renders, but measured against the same clip without music the whole mix
+  came out *quieter* (median 0.5 s window RMS 136 vs 160, 5th percentile 40 vs
+  73). That is unexplained, and audio cannot be judged by eye, so it stays on
+  `dev`. Next step: dump the exact ffmpeg graph from the job log, check whether
+  `[spmix]` really is the loudnorm'd speech, and whether `amix ... weights=1 0.9
+  normalize=0` is behaving as expected. Only expose it once speech level is
+  unchanged and the bed is measurably present in gaps.
+
+## Still missing
+
+- Caption translation (Arabic → English) — no offline route chosen yet.
+- Multi-part UI polish: the parts control exists, but each short has no preview
+  image of its own (only the shared thumbnail).
+- The plain-English "edit this" agent that EditFast advertises has no honest
+  free CPU route; it was ruled out and the user was told.
+
+## Traps hit today (do not rediscover these)
+
+1. **Drive `appProperties` is capped at 124 bytes** (key + value). Options go in
+   the file **description** as `jantem:{...}`; `appProperties` only carries
+   `jantem_state` / `jantem_out`.
+2. **GitHub throttles `schedule` crons on free repos** (a 5-minute cron really
+   fires every 1.5–2 h). The watcher pattern (one long run that re-arms itself)
+   is the working trigger.
+3. **libass has no Arabic bidi/shaping** on the runner. Never burn Arabic with
+   `subtitles`/`ass`. Pillow + raqm does it correctly, which is what the caption
+   renderer uses.
+4. **`apt-get update` can hang for the whole job.** The workflow now tries apt
+   with `timeout 240` and per-request timeouts, then falls back to the static
+   ffmpeg build from johnvansickle.com. Do not remove the fallback: the runner
+   image does **not** ship ffmpeg, and a job without it dies with
+   `FileNotFoundError: 'ffprobe'`.
+5. **MediaPipe needs** `libgl1 libegl1 libglib2.0-0`; the modern API is
+   `mediapipe.tasks` (`mp.solutions` is gone). Pin `mediapipe==0.10.21`.
+6. **Whisper VAD collapses on noisy Arabic**: with `vad_filter=True` the medium
+   model returned 3 words for 20 s of speech. VAD is off by default now
+   (`JANTEM_VAD`), which is what makes captions span the clip.
+7. **The Google OAuth client is locked to one redirect URI** (the old
+   `/jantem/oauth.html`). That is why the app uses the Identity Services popup
+   with `redirect_uri=postmessage` (origin-level) instead of a redirect flow.
+8. **Stale caches will fool you**: bump `app.js?v=` in `index.html` and the
+   `CACHE` name in `sw.js` when the page changes, or the browser serves the old
+   build and your screenshot lies.
+9. **A dead worker leaves the file marked `queued` forever.** `watch.py` now
+   retries files stuck in `queued` for more than 15 minutes.
+10. **Do not name a workflow step with a colon in it** (`name: x: y`). GitHub
+    silently fails to parse the whole workflow file and the dispatch endpoint
+    answers "Workflow does not have 'workflow_dispatch' trigger".
+
+## Test recipe used throughout
+
+    # upload a clip with options in the description
+    python3 /tmp/up.py /tmp/clip.mp4 '{"mode":"short","asr":"small","reframe":true}'
+    # run a worker for that file id (dev while testing)
+    curl -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+      -d '{"ref":"dev","inputs":{"file_id":"<id>"}}' \
+      https://api.github.com/repos/baselcafka/jantem-engine/actions/workflows/process.yml/dispatches
+    # fetch the newest outbox video and look at it
+    python3 /tmp/dl2.py <file_id> /tmp/out.mp4
+    ffmpeg -ss 3 -i /tmp/out.mp4 -frames:v 1 -vf scale=400:-1 /tmp/f.png
+
+Then open the frame and actually look at it. A green job is not proof.
+
+## Working style that has been expected here
+
+Nothing is called working until its output frames have been read (or a number
+measured). Report each shipped piece as it lands rather than batching, and say
+plainly when something was broken or rolled back.
