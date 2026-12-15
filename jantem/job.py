@@ -198,26 +198,26 @@ def main():
             except (TypeError, ValueError):
                 parts = 1
             total = probe(src)["duration"] or 0.0
-            base = ["--input", src, "--workdir", workdir,
+            common = ["--input", src, "--workdir", workdir,
                     "--palette", str(opts.get("palette", "brand")),
                     "--audio-strength", str(opts.get("audio_strength", "normal")),
                     "--max-seconds", str(float(opts.get("max_seconds", 90)))]
             if opts.get("asr") in ("tiny", "base", "small", "medium", "large-v3"):
-                base += ["--whisper", str(opts["asr"])]
+                common += ["--whisper", str(opts["asr"])]
             if opts.get("fillers"):
-                base.append("--fillers")
+                common.append("--fillers")
             if opts.get("motion") is False:
-                base.append("--no-motion")
+                common.append("--no-motion")
             if opts.get("thumb_text"):
-                base += ["--thumb-text", str(opts["thumb_text"])[:80]]
+                common += ["--thumb-text", str(opts["thumb_text"])[:80]]
             if os.environ.get("JANTEM_RNNN"):
-                base += ["--rnnn", os.environ["JANTEM_RNNN"]]
+                common += ["--rnnn", os.environ["JANTEM_RNNN"]]
             stem = os.path.splitext(name)[0]
             span = float(opts.get("max_seconds", 90))
             produced = []
             for i in range(parts):
                 tag = "" if parts == 1 else f" p{i + 1}"
-                sargv = list(base) + ["--name", stem + tag]
+                sargv = list(common) + ["--name", stem + tag]
                 if parts > 1:
                     start_at = i * span
                     if start_at + 5 > total:
