@@ -1,0 +1,53 @@
+name: jantem-process
+
+on:
+  workflow_dispatch:
+    inputs:
+      file_id:
+        description: Drive file id
+        required: true
+  repository_dispatch:
+    types: [jantem-job]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jantem-process
+  cancel-in-progress: false
+
+jobs:
+  process:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: ffmpeg and Arabic fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra fonts-hosny-amiri
+          echo "--- filters present ---"
+          ffmpeg -hide_banner -filters 2>/dev/null | grep -E ' (arnndn|silencedetect|subtitles|scdet|loudnorm|speechnorm) ' || true
+
+      - name: python deps
+        run: pip install -r requirements.txt
+
+      - name: rnnoise model
+        run: curl -fsSL -o assets/sh.rnnn https://raw.githubusercontent.com/richardpl/arnndn-models/master/sh.rnnn
+
+      - name: process one video
+        env:
+          FILE_ID: ${{ github.event.client_payload.file_id || github.event.inputs.file_id }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          INBOX_FOLDER_ID: ${{ secrets.INBOX_FOLDER_ID }}
+          OUT_FOLDER_ID: ${{ secrets.OUT_FOLDER_ID }}
+          STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
+          JANTEM_WHISPER: ${{ vars.JANTEM_WHISPER || 'small' }}
+        run: python -m jantem.job

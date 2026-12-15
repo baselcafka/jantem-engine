@@ -1,0 +1,126 @@
+"""Thumbnail: the sharpest real frame + big Arabic text in brand colours.
+
+Text is drawn with Pillow's raqm (harfbuzz + fribidi) path, not libass, so
+Arabic is shaped and ordered correctly even where the ffmpeg build's libass
+cannot do it.
+"""
+import os
+import subprocess
+
+from PIL import Image, ImageDraw, ImageFont
+
+from .brand import (BLACK, COFFEE, COFFEE_LIGHT, CREAM, BRAND_AR, FONTS_DIR)
+
+W, H = 1280, 720
+TITLE_TTF = "ArefRuqaa-Bold.ttf"
+BODY_TTF = "NotoNaskhArabic[wght].ttf"
+
+
+def _font(name, size):
+    path = os.path.join(FONTS_DIR, name)
+    try:
+        return ImageFont.truetype(path, size)
+    except OSError:
+        return ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf", size)
+
+
+def _sharpness(png):
+    p = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", png,
+                        "-vf", "format=gray,convolution='0 -1 0 -1 4 -1 0 -1 0':"
+                               "convolution='0 -1 0 -1 4 -1 0 -1 0',signalstats,metadata=print",
+                        "-f", "null", "-"], capture_output=True, text=True)
+    vals = [float(l.split("=")[1]) for l in (p.stderr or "").splitlines()
+            if "signalstats.YAVG" in l]
+    return vals[-1] if vals else 0.0
+
+
+def pick_frame(src, duration, workdir, count=12):
+    best, best_score = None, -1
+    start, end = min(2.0, duration * 0.1), max(duration - 1.0, duration * 0.5)
+    span = max(end - start, 0.5)
+    for i in range(count):
+        t = start + span * (i + 0.5) / count
+        png = os.path.join(workdir, f"cand{i}.png")
+        subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss",
+                        f"{t:.2f}", "-i", src, "-frames:v", "1", "-vf", "scale=1280:-2",
+                        png], check=True)
+        if not os.path.exists(png):
+            continue
+        score = _sharpness(png)
+        if score > best_score:
+            best, best_score = png, score
+    return best
+
+
+def _wrap(draw, text, font, max_w):
+    words = text.split()
+    lines, cur = [], ""
+    for w in words:
+        trial = (cur + " " + w).strip()
+        if draw.textlength(trial, font=font, direction="rtl", language="ar") <= max_w or not cur:
+            cur = trial
+        else:
+            lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
+    return lines[:3]
+
+
+def _hex(c):
+    return tuple(int(c[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def make(frame_png, out_jpg, hook, workdir, width=W, height=H):
+    img = Image.open(frame_png).convert("RGB")
+    # cover-fit to the canvas
+    scale = max(width / img.width, height / img.height)
+    img = img.resize((max(1, int(img.width * scale)), max(1, int(img.height * scale))),
+                     Image.LANCZOS)
+    left = (img.width - width) // 2
+    top = (img.height - height) // 2
+    img = img.crop((left, top, left + width, top + height))
+
+    # bottom scrim so the text always reads
+    scrim = Image.new("L", (1, height), 0)
+    for y in range(height):
+        v = 0 if y < height * 0.52 else int(210 * ((y - height * 0.52) / (height * 0.48)) ** 1.3)
+        scrim.putpixel((0, y), min(v, 210))
+    scrim = scrim.resize((width, height))
+    img = Image.composite(Image.new("RGB", (width, height), _hex(BLACK)), img, scrim)
+
+    draw = ImageDraw.Draw(img)
+    hook = (hook or BRAND_AR).strip()
+
+    # hook: biggest size that fits two or three lines
+    size = 104
+    while size > 44:
+        font = _font(TITLE_TTF, size)
+        lines = _wrap(draw, hook, font, width - 150)
+        widest = max(draw.textlength(l, font=font, direction="rtl", language="ar") for l in lines)
+        if len(lines) <= 2 and widest <= width - 130:
+            break
+        size -= 6
+    font = _font(TITLE_TTF, size)
+    lines = _wrap(draw, hook, font, width - 150)
+    line_h = int(size * 1.30)
+    block_h = line_h * len(lines)
+    y = height - block_h - int(height * 0.13)
+    for line in lines:
+        draw.text((width // 2, y), line, font=font, fill=_hex(CREAM), anchor="ma",
+                  direction="rtl", language="ar", stroke_width=max(4, size // 18),
+                  stroke_fill=_hex(BLACK))
+        y += line_h
+
+    # brand chip, bottom left
+    chip_font = _font(TITLE_TTF, 40)
+    cw = int(draw.textlength(BRAND_AR, font=chip_font, direction="rtl", language="ar"))
+    pad_x, pad_y = 26, 14
+    box = [40, height - 40 - 60 - pad_y * 2, 40 + cw + pad_x * 2, height - 40]
+    draw.rounded_rectangle(box, radius=14, fill=_hex(COFFEE))
+    draw.rounded_rectangle(box, radius=14, outline=_hex(COFFEE_LIGHT), width=3)
+    draw.text((box[0] + pad_x + cw // 2, box[1] + pad_y), BRAND_AR, font=chip_font,
+              fill=_hex(CREAM), anchor="ma", direction="rtl", language="ar")
+
+    img.save(out_jpg, "JPEG", quality=90, optimize=True)
+    return out_jpg

@@ -1,0 +1,4 @@
+assets/sh.rnnn
+__pycache__/
+*.pyc
+out/
