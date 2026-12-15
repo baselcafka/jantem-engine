@@ -85,6 +85,11 @@ def replace(src, dst, mode="blur", workdir="/tmp/jantem-bg", strength=1.0):
                 tiny = cv2.resize(frame, small, interpolation=cv2.INTER_AREA)
                 back = cv2.resize(cv2.GaussianBlur(tiny, (0, 0), 6), (sw, sh),
                                   interpolation=cv2.INTER_LINEAR)
+            elif mode == "pixel":
+                # coarse mosaic: shrink hard, then grow back with hard edges
+                blocks = (max(2, sw // 28), max(2, sh // 28))
+                tiny = cv2.resize(frame, blocks, interpolation=cv2.INTER_AREA)
+                back = cv2.resize(tiny, (sw, sh), interpolation=cv2.INTER_NEAREST)
             else:
                 back = np.zeros_like(frame)
                 back[:] = flat
@@ -110,7 +115,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", required=True)
     ap.add_argument("--output", required=True)
-    ap.add_argument("--mode", default="blur", choices=["blur", "dark", "ink", "sand"])
+    ap.add_argument("--mode", default="blur", choices=["blur", "pixel", "dark", "ink", "sand"])
     ap.add_argument("--workdir", default="/tmp/jantem-bg")
     a = ap.parse_args(argv)
     replace(a.input, a.output, a.mode, a.workdir)

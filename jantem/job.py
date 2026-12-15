@@ -172,7 +172,7 @@ def main():
             except Exception as exc:  # noqa: BLE001
                 log(f"speed change failed, keeping the original: {exc}")
         bg_mode = str(opts.get("bg") or "").strip()
-        if bg_mode in ("blur", "dark", "ink", "sand"):
+        if bg_mode in ("blur", "pixel", "dark", "ink", "sand"):
             try:
                 st("processing", "background")
                 from . import bg as bglib
