@@ -17,6 +17,9 @@ from .util import log
 
 POLL_SECONDS = int(os.environ.get("JANTEM_POLL_SECONDS", "20"))
 MAX_HOURS = float(os.environ.get("JANTEM_MAX_HOURS", "5.4"))
+# a file marked queued this recently is assumed to be picked up already;
+# older than this it is treated as abandoned and retried
+STALE_QUEUE_SECONDS = int(os.environ.get("JANTEM_STALE_QUEUE_SECONDS", "900"))
 REPO = os.environ.get("ENGINE_REPO", "baselcafka/jantem-engine")
 WORKFLOW = os.environ.get("WATCH_WORKFLOW", "watch.yml")
 VIDEO = "video/"
