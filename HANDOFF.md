@@ -101,6 +101,10 @@ the mix, redo it that way.
 
 ## Still missing
 
+See **COVERAGE.md** in this repo for the full map of EditFast's 37 tools:
+what is live and proven, what is missing with the free route identified, and what
+only makes sense inside a Premiere timeline (do not fake those).
+
 - The plain-English "edit this" agent that EditFast advertises has no honest
   free CPU route; it was ruled out and the user was told.
 
