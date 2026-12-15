@@ -121,6 +121,8 @@ def main():
                 "--name", os.path.splitext(name)[0]]
         if opts.get("cut") is False:
             argv.append("--no-cut")
+        if opts.get("fillers") is True:
+            argv.append("--fillers")
         if opts.get("clean") is False:
             argv.append("--no-clean")
         if opts.get("captions") is False:

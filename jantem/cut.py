@@ -76,6 +76,23 @@ def repeat_cuts(words, duration):
     return cuts
 
 
+FILLERS = {"امم", "أمم", "اممم", "أممم", "مم", "ممم", "ااا", "آآ", "اا"}
+
+
+def filler_cuts(words):
+    """Standalone hesitation sounds. Opt-in: they are short and can be meaningful."""
+    cuts = []
+    for w in words or []:
+        t = norm(w.get("w", ""))
+        if t in FILLERS:
+            d = w["e"] - w["s"]
+            if 0.08 <= d <= 1.0:
+                cuts.append({"start": round(max(0.0, w["s"] - 0.05), 3),
+                             "end": round(w["e"] + 0.05, 3), "kind": "filler",
+                             "removed": round(d + 0.1, 3), "text": w.get("w", "")})
+    return cuts
+
+
 def merge(cuts):
     cuts = sorted(cuts, key=lambda c: c["start"])
     out = []
@@ -111,10 +128,11 @@ def keep_intervals(cuts, duration):
     return keeps
 
 
-def plan(silences, words, duration):
+def plan(silences, words, duration, fillers=False):
     scuts = silence_cuts(silences, duration)
     rcuts = repeat_cuts(words, duration) if words else []
-    cuts = merge(scuts + rcuts)
+    fcuts = filler_cuts(words) if (fillers and words) else []
+    cuts = merge(scuts + rcuts + fcuts)
     keeps = keep_intervals(cuts, duration)
     removed = duration - sum(e - s for s, e in keeps)
     risky = sorted([c for c in cuts if c["kind"] == "silence"],
@@ -126,6 +144,7 @@ def plan(silences, words, duration):
         "removed_pct": round(100 * removed / duration, 1) if duration else 0,
         "silence_cuts": len(scuts),
         "repeat_cuts": len(rcuts),
+        "filler_cuts": len(fcuts),
         "risky": risky,
     }
 

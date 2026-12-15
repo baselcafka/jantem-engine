@@ -53,6 +53,7 @@ def main(argv=None):
     ap.add_argument("--caption-style", default="clean")
     ap.add_argument("--no-clean", action="store_true")
     ap.add_argument("--no-cut", action="store_true")
+    ap.add_argument("--fillers", action="store_true")
     ap.add_argument("--grade-strength", type=float, default=1.0)
     ap.add_argument("--no-thumb", action="store_true")
     ap.add_argument("--thumb-text", default="")
@@ -129,7 +130,7 @@ def main(argv=None):
                 "removed_pct": 0.0, "silence_cuts": 0, "repeat_cuts": 0, "risky": []}
     else:
         silences = audio.detect_silence(wav, args.silence_db, args.min_silence)
-        plan = cut.plan(silences, words, duration)
+        plan = cut.plan(silences, words, duration, fillers=args.fillers)
     log(f"cuts: {len(plan['cuts'])} removing {plan['removed']}s "
         f"({plan['removed_pct']}%) -> {len(plan['keeps'])} segments")
     st("cuts", cuts=len(plan["cuts"]), removed=plan["removed"],
@@ -186,7 +187,8 @@ def main(argv=None):
         "thumbnail": thumb_path,
         "cuts": {"total": len(plan["cuts"]), "silence": plan["silence_cuts"],
                  "repeat": plan["repeat_cuts"], "removed_seconds": plan["removed"],
-                 "removed_pct": plan["removed_pct"], "segments": len(plan["keeps"])},
+                 "removed_pct": plan["removed_pct"], "segments": len(plan["keeps"]),
+                 "fillers": plan.get("filler_cuts", 0)},
         "riskiest": plan["risky"],
         "grade": grade,
         "captions": len(cap_files),
@@ -195,7 +197,8 @@ def main(argv=None):
                     "grade_strength": args.grade_strength,
                     "thumb_text": args.thumb_text, "format": args.format,
                     "transition": args.transition, "speed": args.speed,
-                    "quality": args.quality, "cut_strength": args.cut_strength},
+                    "quality": args.quality, "cut_strength": args.cut_strength,
+                    "fillers": args.fillers},
         "frame": {"width": out_w, "height": out_h},
         "language": tinfo,
         "asr_ok": asr_ok,
