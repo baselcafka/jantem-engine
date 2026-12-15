@@ -37,6 +37,9 @@ jobs:
       - name: python deps
         run: pip install -r requirements.txt
 
+      - name: check Arabic text shaping
+        run: python -c "from PIL import features; import PIL; print('Pillow', PIL.__version__, 'raqm', features.check('raqm'))"
+
       - name: rnnoise model
         run: curl -fsSL -o assets/sh.rnnn https://raw.githubusercontent.com/richardpl/arnndn-models/master/sh.rnnn
 
