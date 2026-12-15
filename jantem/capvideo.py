@@ -68,6 +68,18 @@ def build_cards(words, start, end):
     return out
 
 
+def _ink(path):
+    """Fraction of non-transparent pixels — zero means nothing was drawn."""
+    try:
+        im = Image.open(path).convert("RGBA")
+        alpha = im.getchannel("A")
+        hist = alpha.histogram()
+        solid = sum(hist[16:])
+        return round(solid / float(im.size[0] * im.size[1]), 4)
+    except Exception:  # noqa: BLE001
+        return -1.0
+
+
 def _layout(d, words, size, max_w, gap_ratio=0.30, stroke_ratio=0.09):
     """Shrink the type until the line fits, then split into two lines if needed."""
     def measure(ws, sz):
@@ -196,5 +208,9 @@ def render_track(words, outdir, width, height, fps, start, end, palette="brand",
         shutil.copyfile(src, os.path.join(outdir, "cap_%05d.png" % f))
         prev = state
         written += 1
-    log(f"caption track: {len(cards)} cards, {len(cache)} states, {written} frames")
+    sample = sorted(cache.values())[:3]
+    inks = [_ink(p) for p in sample]
+    log(f"caption track: {len(cards)} cards, {len(cache)} states, {written} frames, "
+        f"font={_font(max(12, int(height * 0.058))).path if hasattr(_font(12), 'path') else '?'}, "
+        f"ink={inks}")
     return written
