@@ -105,6 +105,13 @@ trusting the log:
   blocky, the face and shirt are not. The first attempt looked like a no-op
   because the test clip's background was a plain wall, which mosaics into
   itself; use a detailed background when you test this again.
+- Flash on cuts (`flash: true`): a white flash (about 3 frames) at every cut
+  the silence remover makes. Proven by building a clip with a silent black gap,
+  rendering with the flag, and scanning frames: the frames at the cut are
+  near-white (mean 216) while every other frame tops out at 141.
+  Trap: the short-mode path in job.py builds its own argument list (`common`);
+  a flag added to the other `argv` list never reaches short.py. Add new options
+  to `common` and to short.py's argparse, or they are silently ignored.
 - One-line command box on the page: an Arabic or English sentence ("موسيقى
   و٣ مقاطع و٤٥ ثانية واسرع") is parsed into the existing options, and the page
   shows what it understood before the upload. It only sets options; it never
