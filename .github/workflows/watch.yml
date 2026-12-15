@@ -24,14 +24,20 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: ffmpeg and Arabic fonts present
+      - name: ffmpeg present
         run: |
-          if ! command -v ffmpeg >/dev/null 2>&1; then
-            timeout 150 sudo apt-get install -y -qq ffmpeg || echo "ffmpeg install failed"
+          if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
+            (timeout 240 sudo apt-get update -o Acquire::http::Timeout=10 -o Acquire::Retries=1 \
+              && timeout 240 sudo apt-get install -y -qq ffmpeg) || echo "apt path failed"
+          fi
+          if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
+            curl -fsSL -o /tmp/ff.tar.xz https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz
+            mkdir -p /tmp/ff && tar -xJf /tmp/ff.tar.xz -C /tmp/ff --strip-components=1
+            sudo cp /tmp/ff/ffmpeg /tmp/ff/ffprobe /usr/local/bin/
           fi
           ffmpeg -hide_banner -version | head -1
+          ffprobe -hide_banner -version | head -1
           ffmpeg -hide_banner -filters 2>/dev/null | grep -E " (arnndn|loudnorm) " || true
-          ls /usr/lib/x86_64-linux-gnu/libGL.so.1 >/dev/null 2>&1 || timeout 150 sudo apt-get install -y -qq libgl1 libegl1 libglib2.0-0 || echo "gl libs missing, mediapipe may fail"
       - name: python deps
         run: pip install -r requirements.txt
 
