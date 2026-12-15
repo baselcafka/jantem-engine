@@ -185,7 +185,7 @@ def build(args):
     return 0
 
 
-def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, music=None, music_level=0.22):
+def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, music=None, music_level=0.34):
     """One ffmpeg pass: trim/concat, vertical crop, zoom, caption and motion tracks."""
     work = os.path.dirname(out)
     parts, vlabels, alabels = [], [], []
@@ -220,7 +220,7 @@ def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, 
         parts.append("[sp]asplit=2[spmix][spkey]")
         parts.append(f"[{midx}:a]volume={music_level:.3f},aresample=48000,"
                      "aformat=sample_fmts=fltp:channel_layouts=stereo[mus]")
-        parts.append("[mus][spkey]sidechaincompress=threshold=0.02:ratio=9:"
+        parts.append("[mus][spkey]sidechaincompress=threshold=0.06:ratio=4:"
                      "attack=20:release=350[musd]")
         parts.append("[spmix][musd]amix=inputs=2:duration=first:normalize=0:weights=1 0.9[aout]")
     else:
@@ -261,7 +261,7 @@ def main(argv=None):
     ap.add_argument("--max-seconds", type=float, default=90.0)
     ap.add_argument("--window-start", type=float, default=-1.0)
     ap.add_argument("--music", action="store_true")
-    ap.add_argument("--music-level", type=float, default=0.22)
+    ap.add_argument("--music-level", type=float, default=0.34)
     ap.add_argument("--palette", default="brand")
     ap.add_argument("--audio-strength", default="normal",
                     choices=["soft", "normal", "strong"])
