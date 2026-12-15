@@ -142,21 +142,22 @@ only makes sense inside a Premiere timeline (do not fake those).
   free CPU route; it was ruled out and the user was told.
 
 
-## Open problem at handover: the watcher stopped picking up files
+## The watcher stall (fixed) and the safety net
 
-At 01:17 the long-lived watcher was still marked in_progress but had not
-dispatched anything since 21:18, and it did not pick up two fresh test uploads
-in the inbox (both sat with no appProperties). I cancelled that run and started
-a fresh `watch.yml` (run 49670531424), and the fresh one is running its
-"watch the inbox" step but also dispatched nothing within about ten minutes.
-A manual dispatch of `process.yml` on `main` works fine, so the pipeline itself
-is healthy and the problem is in the watcher's poll or its dispatch call.
+The watcher stopped dispatching at 21:18 and looked healthy: the run stayed
+in_progress while every poll threw `NameError: STALE_QUEUE_SECONDS is not
+defined`, was caught by the loop, and slept. Fixed on main (c5cbaeebc3) by
+defining the constant again (15-minute stale-queue window).
 
-Next agent: read the watcher's log first (it was not available through the API
-while the job was in progress, so use the web UI), check whether `pending()`
-raises on the Drive list call, and add a heartbeat log line each poll plus a
-timeout on the Drive calls. Until then, a job only starts if `process.yml` is
-dispatched by hand.
+There is now a second path: `.github/workflows/poll.yml` (`jantem/poll.py`),
+cron every 15 minutes plus manual dispatch. It does ONE pass and processes a
+waiting file in-process, sharing the `jantem-process` concurrency group with the
+worker so the two can never overlap. GitHub throttles crons on this repo, so
+treat it as a backstop, not a schedule. Proved by dispatching it by hand: it
+picked up a waiting upload and the status went to `processing`.
+
+Still to do: a heartbeat log line on every poll, so a silent stall can never
+hide again.
 
 ## Traps hit today (do not rediscover these)
 
