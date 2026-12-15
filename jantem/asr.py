@@ -16,13 +16,17 @@ def load(model_size="base"):
     return _MODEL
 
 
-def transcribe(wav, model_size="base", language="ar"):
+def transcribe(wav, model_size="base", language="ar", vad=None):
     model = load(model_size)
+    use_vad = (os.environ.get("JANTEM_VAD", "1") != "0") if vad is None else bool(vad)
     segments, info = model.transcribe(
         wav, language=language, beam_size=5, word_timestamps=True,
-        vad_filter=True, vad_parameters={"min_silence_duration_ms": 400},
+        vad_filter=use_vad, vad_parameters={"min_silence_duration_ms": 400},
         condition_on_previous_text=False,
+        no_speech_threshold=0.6, log_prob_threshold=-1.0,
+        compression_ratio_threshold=2.4,
     )
+    log(f"vad={use_vad} model={model_size}")
     words = []
     for seg in segments:
         for w in (seg.words or []):

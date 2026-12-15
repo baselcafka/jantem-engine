@@ -137,6 +137,8 @@ def main():
             opts = {}
         if not opts:
             opts = read_options(meta)
+        if opts.get("vad") is False:
+            os.environ["JANTEM_VAD"] = "0"
         bg_mode = str(opts.get("bg") or "").strip()
         if bg_mode in ("blur", "dark", "ink", "sand"):
             try:
