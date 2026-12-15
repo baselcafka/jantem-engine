@@ -174,6 +174,8 @@ def main():
                      "--palette", str(opts.get("palette", "brand")),
                      "--audio-strength", str(opts.get("audio_strength", "normal")),
                      "--max-seconds", str(float(opts.get("max_seconds", 90)))]
+            if opts.get("asr") in ("tiny", "base", "small", "medium", "large-v3"):
+                sargv += ["--whisper", str(opts["asr"])]
             if opts.get("fillers"):
                 sargv.append("--fillers")
             if opts.get("motion") is False:

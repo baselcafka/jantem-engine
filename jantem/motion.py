@@ -77,13 +77,13 @@ def hook_text(words, start, end, max_chars=34):
     return " ".join(line).strip(" ،.,")
 
 
-def render_track(words, outdir, width, height, fps, start, end, palette="brand"):
+def render_track(words, outdir, width, height, fps, start, end, palette="brand", hook=None):
     """Hook title for the first seconds plus counting numbers. Returns frame count."""
     os.makedirs(outdir, exist_ok=True)
     total = int(round((end - start) * fps))
     if total <= 0:
         return 0
-    hook = hook_text(words, start, end)
+    hook = (hook or "").strip() or hook_text(words, start, end)
     nums = find_numbers(words, start, end)
 
     # each state: (kind, payload, progress) — cached and copied across frames

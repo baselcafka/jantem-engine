@@ -110,7 +110,8 @@ def build(args):
     if not args.no_motion:
         with Timer("motion"):
             n_mot = motion.render_track(words_w, motdir, W, H, FPS, 0.0,
-                                        win_end - win_start, palette=args.palette)
+                                        win_end - win_start, palette=args.palette,
+                                        hook=(args.thumb_text or "").strip() or None)
 
     out = os.path.join(outdir, f"{args.name} - short.mp4")
     with Timer("render"):
