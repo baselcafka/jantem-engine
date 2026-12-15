@@ -80,6 +80,12 @@ trusting the log:
   music flag changed: speech level unchanged (mean −17.4 → −17.3 dB) and the
   quietest half-second windows rose (min 23.6 → 33.4, 5th percentile 32 → 40),
   which is the bed filling the gaps.
+- English line under the Arabic (`translate: true`): a second line is drawn in
+  the same caption bar, translated offline with Argos Translate. Verified by
+  reading frames of a real job: Arabic line on top, English underneath, inside
+  the bar and readable. Honest limit: Argos gives the gist of Egyptian dialect,
+  not a polished translation, and the first job that uses it downloads the
+  model (~1 min), after which it is cached.
 
 ## Notes on the music bed
 
@@ -90,7 +96,6 @@ the mix, redo it that way.
 
 ## Still missing
 
-- Caption translation (Arabic → English) — no offline route chosen yet.
 - Multi-part UI polish: the parts control exists, but each short has no preview
   image of its own (only the shared thumbnail).
 - The plain-English "edit this" agent that EditFast advertises has no honest
