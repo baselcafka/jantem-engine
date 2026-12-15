@@ -90,3 +90,8 @@ def main():
         except Exception as exc:  # noqa: BLE001
             log(f"loop error: {exc}")
         time.sleep(POLL_SECONDS)
+
+
+if __name__ == "__main__":
+    import sys
+    sys.exit(main())
