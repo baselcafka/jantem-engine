@@ -1,0 +1,56 @@
+name: jantem-poll
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: jantem-process
+  cancel-in-progress: false
+
+jobs:
+  poll:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: ffmpeg present
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
+            (timeout 240 sudo apt-get update -o Acquire::http::Timeout=10 -o Acquire::Retries=1 \
+              && timeout 240 sudo apt-get install -y -qq ffmpeg) || echo "apt path failed"
+          fi
+          if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
+            curl -fsSL -o /tmp/ff.tar.xz https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz
+            mkdir -p /tmp/ff && tar -xJf /tmp/ff.tar.xz -C /tmp/ff --strip-components=1
+            sudo cp /tmp/ff/ffmpeg /tmp/ff/ffprobe /usr/local/bin/
+          fi
+          ffmpeg -hide_banner -version | head -1
+          ffprobe -hide_banner -version | head -1
+          ffmpeg -hide_banner -filters 2>/dev/null | grep -E " (arnndn|loudnorm) " || true
+      - name: python deps
+        run: pip install -r requirements.txt
+
+      - name: rnnoise model
+        run: curl -fsSL -o assets/sh.rnnn https://raw.githubusercontent.com/richardpl/arnndn-models/master/sh.rnnn
+
+      - name: one poll pass
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          INBOX_FOLDER_ID: ${{ secrets.INBOX_FOLDER_ID }}
+          OUT_FOLDER_ID: ${{ secrets.OUT_FOLDER_ID }}
+          STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
+          JANTEM_WHISPER: ${{ vars.JANTEM_WHISPER || 'small' }}
+        run: python -m jantem.poll
