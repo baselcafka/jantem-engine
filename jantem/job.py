@@ -190,16 +190,22 @@ def main():
             report = json.load(f)
         st("processing", "upload", report=report)
         stem = os.path.splitext(name)[0]
-        video = os.path.join(outdir, f"{stem} - cut.mp4")
-        if not os.path.exists(video):
-            video = os.path.join(outdir, f"{stem} - جانتم.mp4")
+        video = None
+        for cand in (f"{stem} - short.mp4", f"{stem} - cut.mp4", f"{stem} - جانتم.mp4"):
+            if os.path.exists(os.path.join(outdir, cand)):
+                video = os.path.join(outdir, cand)
+                break
+        if not video:
+            raise RuntimeError("render produced no video file")
         up = d.upload(video, outbox, name=f"{stem} - cut.mp4", mime="video/mp4",
                       description="Edited by the app")
         files = [{"kind": "video", "id": up.get("id"), "name": f"{stem} - cut.mp4"}]
-        thumb = os.path.join(outdir, f"{stem} - thumb.jpg")
-        if not os.path.exists(thumb):
-            thumb = os.path.join(outdir, f"{stem} - ثمبنيل.jpg")
-        if os.path.exists(thumb):
+        thumb = None
+        for cand in (f"{stem} - thumb.jpg", f"{stem} - ثمبنيل.jpg"):
+            if os.path.exists(os.path.join(outdir, cand)):
+                thumb = os.path.join(outdir, cand)
+                break
+        if thumb:
             t = d.upload(thumb, outbox, name=f"{stem} - thumb.jpg", mime="image/jpeg")
             files.append({"kind": "thumb", "id": t.get("id"), "name": f"{stem} - thumb.jpg"})
         d.set_app_properties(file_id, {"jantem_state": "done", "jantem_out": str(up.get("id"))})
