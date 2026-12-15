@@ -24,13 +24,13 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: ffmpeg and Arabic fonts
+      - name: ffmpeg and Arabic fonts (best effort)
         run: |
-          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/azure-cli.list /etc/apt/trusted.gpg.d/microsoft* || true
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra libgl1 libegl1 libglib2.0-0
-          ffmpeg -hide_banner -filters 2>/dev/null | grep -E ' (arnndn|loudnorm) ' || true
-
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/azure-cli.list || true
+          sudo apt-get update -qq -o Acquire::Retries=2 -o Acquire::http::Timeout=15 || echo "apt update failed, continuing"
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra libgl1 libegl1 libglib2.0-0 || echo "apt install failed, continuing"
+          ffmpeg -hide_banner -version | head -1
+          ffmpeg -hide_banner -filters 2>/dev/null | grep -E " (arnndn|loudnorm) " || true
       - name: python deps
         run: pip install -r requirements.txt
 
