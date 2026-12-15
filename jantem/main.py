@@ -54,6 +54,8 @@ def main(argv=None):
     ap.add_argument("--no-clean", action="store_true")
     ap.add_argument("--no-cut", action="store_true")
     ap.add_argument("--fillers", action="store_true")
+    ap.add_argument("--audio-strength", default="normal",
+                    choices=["soft", "normal", "strong"])
     ap.add_argument("--grade-strength", type=float, default=1.0)
     ap.add_argument("--no-thumb", action="store_true")
     ap.add_argument("--thumb-text", default="")
@@ -97,7 +99,8 @@ def main(argv=None):
     wav = os.path.join(workdir, "speech.wav")
     if info["has_audio"]:
         with Timer("audio"):
-            audio.extract(wav, None if args.no_clean else find_rnnn(), args.input)
+            audio.extract(wav, None if args.no_clean else find_rnnn(), args.input,
+                          strength=args.audio_strength)
         levels = audio.measure(wav)
         log(f"audio levels: {levels}")
     else:
@@ -198,7 +201,8 @@ def main(argv=None):
                     "thumb_text": args.thumb_text, "format": args.format,
                     "transition": args.transition, "speed": args.speed,
                     "quality": args.quality, "cut_strength": args.cut_strength,
-                    "fillers": args.fillers},
+                    "fillers": args.fillers,
+                    "audio_strength": args.audio_strength},
         "frame": {"width": out_w, "height": out_h},
         "language": tinfo,
         "asr_ok": asr_ok,

@@ -3,25 +3,23 @@ import os
 import re
 from .util import log, run, probe
 
-# Basel's approved chain, measured on real speech (plan, Dec 15 2026):
-# highpass 80 -> lowpass 14000 -> rnnoise (arnndn) -> speechnorm -> loudnorm
-# loudnorm outputs 192 kHz unless we resample back, so aresample=48000 is last.
-DENOISE_CHAIN = (
-    "highpass=f=80,"
-    "lowpass=f=14000,"
-    "arnndn=model={model}:mix=1,"
-    "speechnorm=e=6.25:r=0.0001:l=1,"
-    "loudnorm=I=-14:TP=-1.5:LRA=11,"
-    "aresample=48000"
+# Denoise stage only. Loudness is applied afterwards as a measured, linear pass:
+# dynamic (single-pass) loudnorm rides gain and pumps on phone speakers.
+DENOISE = (
+    "highpass=f={hp},"
+    "lowpass=f={lp},"
+    "arnndn=model={model}:mix={mix}"
 )
-FALLBACK_CHAIN = (
-    "highpass=f=80,"
-    "lowpass=f=14000,"
-    "afftdn=nr=18:nf=-35,"
-    "speechnorm=e=6.25:r=0.0001:l=1,"
-    "loudnorm=I=-14:TP=-1.5:LRA=11,"
-    "aresample=48000"
+DENOISE_FALLBACK = (
+    "highpass=f={hp},"
+    "lowpass=f={lp},"
+    "afftdn=nr={nr}:nf=-35"
 )
+PRESETS = {
+    "soft":   dict(hp=70, lp=16000, mix=0.55, nr=12, extra=""),
+    "normal": dict(hp=80, lp=14000, mix=1.00, nr=18, extra=""),
+    "strong": dict(hp=90, lp=12000, mix=1.00, nr=24, extra="afftdn=nr=10:nf=-45,"),
+}
 
 
 def has_filter(name):
@@ -30,17 +28,53 @@ def has_filter(name):
     return re.search(r"\b" + re.escape(name) + r"\b", out) is not None
 
 
-def extract(wav_out, model_path, src, start=None, dur=None):
-    """48 kHz mono wav, denoised and normalised."""
-    chain = DENOISE_CHAIN.format(model=model_path) if model_path else FALLBACK_CHAIN
-    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-nostats"]
+def _ff(args):
+    return run(args)
+
+
+def extract(wav_out, model_path, src, start=None, dur=None, strength="normal"):
+    """48 kHz mono wav, denoised, then a measured linear loudness pass."""
+    pre = PRESETS.get(strength, PRESETS["normal"])
+    head = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-nostats"]
+    trim = []
     if start is not None:
-        cmd += ["-ss", f"{start:.3f}"]
-    cmd += ["-i", src]
+        trim += ["-ss", f"{start:.3f}"]
+    trim += ["-i", src]
     if dur is not None:
-        cmd += ["-t", f"{dur:.3f}"]
-    cmd += ["-vn", "-ac", "1", "-ar", "48000", "-af", chain, "-c:a", "pcm_s16le", wav_out]
-    run(cmd)
+        trim += ["-t", f"{dur:.3f}"]
+    base = ["-vn", "-ac", "1", "-ar", "48000"]
+
+    tmp = wav_out + ".denoise.wav"
+    if model_path:
+        chain = DENOISE.format(hp=pre["hp"], lp=pre["lp"], model=model_path, mix=pre["mix"])
+    else:
+        chain = DENOISE_FALLBACK.format(hp=pre["hp"], lp=pre["lp"], nr=pre["nr"])
+    chain = pre["extra"] + chain
+    _ff(head + trim + base + ["-af", chain, "-c:a", "pcm_s16le", tmp])
+
+    # measure loudness on the denoised file, then apply it linearly
+    meas = run(head + ["-i", tmp, "-af", "loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json",
+                       "-f", "null", "-"], capture=True, check=False)
+    err = (meas.stderr or "") + (meas.stdout or "")
+    blob = err[err.rfind("{"):err.rfind("}") + 1]
+    # constant gain to the -14 LUFS target, then a peak limiter: no gain riding,
+    # so no pumping, and the result is consistently loud on a phone speaker.
+    gain = 0.0
+    try:
+        import json
+        m = json.loads(blob)
+        gain = -14.0 - float(m["input_i"])
+        gain = max(-12.0, min(18.0, gain))
+    except Exception:  # noqa: BLE001
+        gain = 0.0
+    chain = (f"volume={gain:.2f}dB,alimiter=limit=0.841:level=false,"
+             "aresample=48000")
+    _ff(head + ["-i", tmp, "-af", chain, "-c:a", "pcm_s16le", wav_out])
+    try:
+        import os
+        os.remove(tmp)
+    except OSError:
+        pass
     return wav_out
 
 

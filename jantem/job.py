@@ -123,6 +123,8 @@ def main():
             argv.append("--no-cut")
         if opts.get("fillers") is True:
             argv.append("--fillers")
+        if opts.get("audio_strength") in ("soft", "normal", "strong"):
+            argv += ["--audio-strength", str(opts["audio_strength"])]
         if opts.get("clean") is False:
             argv.append("--no-clean")
         if opts.get("captions") is False:
