@@ -46,6 +46,47 @@ def rearm():
     return False
 
 
+def dispatch(fid):
+    """Start a fresh worker run so every job executes the latest engine code."""
+    token = os.environ.get("WATCH_TOKEN") or os.environ.get("STATUS_TOKEN")
+    if not token:
+        return False
+    body = json.dumps({"ref": "main", "inputs": {"file_id": fid}}).encode()
+    req = urllib.request.Request(
+        f"https://api.github.com/repos/{REPO}/actions/workflows/{PROCESS_WORKFLOW}/dispatches",
+        data=body, method="POST",
+        headers={"Authorization": f"Bearer {token}",
+                 "Accept": "application/vnd.github+json",
+                 "User-Agent": "jantem", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            log(f"dispatched worker for {fid}: {r.status}")
+            return r.status in (201, 204)
+    except Exception as exc:  # noqa: BLE001
+        log(f"dispatch failed: {exc}")
+        return False
+
+
+def wait_for(d, fid):
+    """Block until the worker marks the file done or error."""
+    waited = 0
+    while waited < JOB_TIMEOUT:
+        time.sleep(15)
+        waited += 15
+        try:
+            f = d.get(fid)
+            state = (f.get("appProperties") or {}).get("jantem_state")
+            if state in ("done", "error"):
+                log(f"worker finished {fid}: {state} after {waited}s")
+                return state
+        except Exception as exc:  # noqa: BLE001
+            log(f"poll failed: {exc}")
+        if waited % 300 == 0:
+            log(f"still waiting on {fid} ({waited}s)")
+    log(f"gave up waiting on {fid} after {waited}s")
+    return None
+
+
 def pending(d):
     files = d.list_folder(os.environ["INBOX_FOLDER_ID"], page_size=100)
     out = []
@@ -78,6 +119,10 @@ def main():
                 name = f.get("name", "video.mp4")
                 log(f"picked up {fid} ({name})")
                 d.set_app_properties(fid, {"jantem_state": "queued"})
+                if dispatch(fid):
+                    wait_for(d, fid)
+                    continue
+                log("falling back to an in-process run")
                 os.environ["FILE_ID"] = fid
                 os.environ["JANTEM_OPTIONS"] = json.dumps(
                     joblib.read_options(f), ensure_ascii=False)
