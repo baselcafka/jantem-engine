@@ -234,6 +234,8 @@ def main():
                 common.append("--music")
             if opts.get("fillers"):
                 common.append("--fillers")
+            if opts.get("flash") is True:
+                common.append("--flash")
             if opts.get("motion") is False:
                 common.append("--no-motion")
             if opts.get("thumb_text"):
