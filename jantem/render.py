@@ -1,8 +1,11 @@
-"""Single-pass edit: trim, concat, grade, caption overlays, encode."""
+"""Single-pass edit: trim, concat/xfade, grade, caption overlays, encode."""
 import os
 from .util import log, run, probe
 
 GRADE_SAFE = dict(brightness=0.0, contrast=1.0, saturation=1.0, unsharp=0.0)
+FADE_D = 0.12          # crossfade length at each cut, seconds
+PUNCH = 1.07           # zoom factor for jump-cut masking
+MAX_FADE_SEGMENTS = 30  # xfade chains get expensive; past this we cut hard
 
 
 def measure_frames(src, duration, samples=9):
@@ -72,7 +75,13 @@ def grade_expr(g):
     return ",".join(parts)
 
 
-def output_size(iw, ih, cap=1080):
+def output_size(iw, ih, cap=1080, fmt="original"):
+    """Target frame size. vertical/square crop to fill; original letterboxes."""
+    iw, ih = iw or 0, ih or 0
+    if fmt == "vertical":
+        return (1080, 1920) if min(iw, ih) >= 720 else (720, 1280)
+    if fmt == "square":
+        return (1080, 1080) if min(iw, ih) >= 540 else (720, 720)
     if not iw or not ih:
         return 1920, 1080
     long_side = max(iw, ih)
@@ -82,27 +91,76 @@ def output_size(iw, ih, cap=1080):
     return max(w, 2), max(h, 2)
 
 
-def build_filtergraph(keeps, src_index=0):
-    parts, labels = [], []
+def build_filtergraph(keeps, src_index=0, transition="hard", speed=1.0, fps=30):
+    n = len(keeps)
+    fade = transition == "fade" and 1 < n <= MAX_FADE_SEGMENTS
+    punch = transition == "punch"
+    parts = []
     for i, (s, e) in enumerate(keeps):
-        parts.append(f"[{src_index}:v]trim=start={s:.3f}:end={e:.3f},setpts=PTS-STARTPTS[v{i}]")
-        parts.append(f"[{src_index}:a]atrim=start={s:.3f}:end={e:.3f},asetpts=PTS-STARTPTS[a{i}]")
-        labels.append(f"[v{i}][a{i}]")
-    parts.append("".join(labels) + f"concat=n={len(keeps)}:v=1:a=1[cv][ca]")
+        v = (f"[{src_index}:v]trim=start={s:.3f}:end={e:.3f},setpts=PTS-STARTPTS,"
+             f"fps={fps},settb=AVTB,format=yuv420p")
+        if punch and i % 2 == 1:
+            v += (f",crop=trunc(iw/{PUNCH:.4f}/2)*2:trunc(ih/{PUNCH:.4f}/2)*2")
+        parts.append(v + f"[v{i}]")
+        a = (f"[{src_index}:a]atrim=start={s:.3f}:end={e:.3f},asetpts=PTS-STARTPTS,"
+             f"aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo")
+        if speed != 1.0:
+            a += f",atempo={speed:.4f}"
+        parts.append(a + f"[a{i}]")
+
+    if fade:
+        cur, length = "[v0]", keeps[0][1] - keeps[0][0]
+        for i in range(1, n):
+            off = max(0.0, length - FADE_D)
+            parts.append(f"{cur}[v{i}]xfade=transition=fade:duration={FADE_D:.3f}:"
+                         f"offset={off:.3f}[x{i}]")
+            cur = f"[x{i}]"
+            length = length + (keeps[i][1] - keeps[i][0]) - FADE_D
+        parts.append(f"{cur}null[cv]")
+        acur = "[a0]"
+        for i in range(1, n):
+            parts.append(f"{acur}[a{i}]acrossfade=d={FADE_D:.3f}:c1=tri:c2=tri[ax{i}]")
+            acur = f"[ax{i}]"
+        parts.append(f"{acur}anull[ca]")
+    else:
+        parts.append("".join(f"[v{i}][a{i}]" for i in range(n))
+                     + f"concat=n={n}:v=1:a=1[cv][ca]")
+    if speed != 1.0:
+        parts.append(f"[cv]setpts=PTS/{speed:.4f}[cv2]")
     return ";\n".join(parts)
 
 
+def remap_time(t, keeps, transition="hard", speed=1.0):
+    """Map a time on the plain concatenated timeline to the final one."""
+    if transition == "fade" and 1 < len(keeps) <= MAX_FADE_SEGMENTS:
+        acc = final = 0.0
+        last = len(keeps) - 1
+        for i, (s, e) in enumerate(keeps):
+            d = e - s
+            if t <= acc + d:
+                return (final + (t - acc)) / speed
+            acc += d
+            final += d - (FADE_D if i < last else 0.0)
+        return t / speed
+    return t / speed
+
+
 def render(src, out, keeps, captions, grade, out_w, out_h, fps=30,
-           audio_from=None, timeout=14400):
+           audio_from=None, timeout=14400, fmt="original", transition="hard",
+           speed=1.0, quality="normal"):
     """captions: [(png_path, start, end), ...] already sized to out_w x out_h."""
     workdir = os.path.dirname(out)
     script = os.path.join(workdir, "graph.txt")
-    graph = build_filtergraph(keeps)
+    graph = build_filtergraph(keeps, transition=transition, speed=speed, fps=fps)
 
-    chain = [c for c in [grade_expr(grade), f"fps={fps}",
-                         f"scale={out_w}:{out_h}:force_original_aspect_ratio=decrease",
-                         f"pad={out_w}:{out_h}:(ow-iw)/2:(oh-ih)/2", "setsar=1"] if c]
-    tail = [f"[cv]{','.join(chain)},format=yuv420p[base]"]
+    cover = fmt in ("vertical", "square")
+    fit = (f"scale={out_w}:{out_h}:force_original_aspect_ratio=increase,"
+           f"crop={out_w}:{out_h}" if cover else
+           f"scale={out_w}:{out_h}:force_original_aspect_ratio=decrease,"
+           f"pad={out_w}:{out_h}:(ow-iw)/2:(oh-ih)/2")
+    chain = [c for c in [grade_expr(grade), fit, "setsar=1"] if c]
+    label = "[cv2]" if speed != 1.0 else "[cv]"
+    tail = [f"{label}{','.join(chain)},format=yuv420p[base]"]
     label = "[base]"
     for i, (png, start, end) in enumerate(captions):
         idx = i + 1                      # input 0 is the video
@@ -121,8 +179,9 @@ def render(src, out, keeps, captions, grade, out_w, out_h, fps=30,
         cmd += ["-i", png]
     if audio_from and audio_from != src:
         cmd += ["-i", audio_from]
+    preset, crf = ("medium", "20") if quality == "high" else ("veryfast", "23")
     cmd += ["-filter_complex_script", script, "-map", "[vout]", "-map", "[aout]",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+            "-c:v", "libx264", "-preset", preset, "-crf", crf,
             "-pix_fmt", "yuv420p", "-profile:v", "high", "-level", "4.1",
             "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
             "-movflags", "+faststart", "-shortest", out]

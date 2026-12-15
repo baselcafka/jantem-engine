@@ -81,6 +81,25 @@ class Drive:
                          body=json.dumps(meta).encode(),
                          headers={"Content-Type": "application/json"})
 
+    def put_text(self, name, text, parent, mime="application/json"):
+        """Create or overwrite a small text file by name inside a folder."""
+        q = urllib.parse.quote(f"'{parent}' in parents and name = '{name}' and trashed = false")
+        found = self._req(f"{API}/files?q={q}&fields=files(id)&pageSize=1").get("files") or []
+        data = text.encode("utf-8")
+        if found:
+            fid = found[0]["id"]
+            self._req(f"{UPLOAD}/{fid}?uploadType=media", "PATCH", data,
+                      {"Content-Type": mime})
+            return fid
+        meta = json.dumps({"name": name, "parents": [parent]}).encode()
+        b = b"jantem-boundary"
+        body = (b"--" + b + b"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"
+                + meta + b"\r\n--" + b + b"\r\nContent-Type: " + mime.encode()
+                + b"\r\n\r\n" + data + b"\r\n--" + b + b"--")
+        res = self._req(f"{UPLOAD}?uploadType=multipart&fields=id", "POST", body,
+                        {"Content-Type": "multipart/related; boundary=jantem-boundary"})
+        return res.get("id")
+
     def upload(self, path, parent, name=None, mime="video/mp4", description=None,
                progress=None):
         name = name or os.path.basename(path)

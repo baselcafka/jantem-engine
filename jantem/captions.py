@@ -59,7 +59,8 @@ def _wrap(draw, text, font, max_w):
     return lines
 
 
-def draw_caption(width, height, text, palette="brand", style="clean", size_ratio=0.052):
+def draw_caption(width, height, text, palette="brand", style="clean", size_ratio=0.052,
+                 bottom_ratio=0.055):
     pal = PALETTES.get(palette, PALETTES["brand"])
     img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -69,7 +70,7 @@ def draw_caption(width, height, text, palette="brand", style="clean", size_ratio
     lines = _wrap(d, text, font, max_w)
     line_h = int(size * 1.32)
     block_h = line_h * len(lines)
-    bottom = height - int(height * 0.055)
+    bottom = height - int(height * bottom_ratio)
     top = bottom - block_h
 
     if style == "bar" or pal["bar"]:
@@ -100,7 +101,8 @@ def draw_caption(width, height, text, palette="brand", style="clean", size_ratio
     return img
 
 
-def build(cues, outdir, width, height, palette="brand", style="clean", max_overlays=200):
+def build(cues, outdir, width, height, palette="brand", style="clean", max_overlays=200,
+          size_ratio=0.052, bottom_ratio=0.055):
     """Render one transparent PNG per cue; merge cues if there are too many."""
     os.makedirs(outdir, exist_ok=True)
     if len(cues) > max_overlays:
@@ -112,7 +114,8 @@ def build(cues, outdir, width, height, palette="brand", style="clean", max_overl
         cues = merged
     out = []
     for i, (start, end, text) in enumerate(cues):
-        img = draw_caption(width, height, text, palette=palette, style=style)
+        img = draw_caption(width, height, text, palette=palette, style=style,
+                           size_ratio=size_ratio, bottom_ratio=bottom_ratio)
         path = os.path.join(outdir, f"cap{i:04d}.png")
         img.save(path)
         out.append((path, start, end))

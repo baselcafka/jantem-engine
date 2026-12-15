@@ -56,10 +56,25 @@ def main(argv=None):
     ap.add_argument("--grade-strength", type=float, default=1.0)
     ap.add_argument("--no-thumb", action="store_true")
     ap.add_argument("--thumb-text", default="")
-    ap.add_argument("--silence-db", type=float, default=-30.0)
-    ap.add_argument("--min-silence", type=float, default=0.6)
+    ap.add_argument("--format", default="original",
+                    choices=["original", "vertical", "square"])
+    ap.add_argument("--transition", default="hard",
+                    choices=["hard", "fade", "punch"])
+    ap.add_argument("--speed", type=float, default=1.0)
+    ap.add_argument("--quality", default="normal", choices=["normal", "high"])
+    ap.add_argument("--cut-strength", default="normal",
+                    choices=["light", "normal", "strong"])
+    ap.add_argument("--silence-db", type=float, default=None)
+    ap.add_argument("--min-silence", type=float, default=None)
     ap.add_argument("--words-json", default=None)
     args = ap.parse_args(argv)
+    CUT_PRESETS = {"light": (-34.0, 0.85), "normal": (-30.0, 0.60), "strong": (-26.0, 0.45)}
+    _db, _ms = CUT_PRESETS.get(args.cut_strength, CUT_PRESETS["normal"])
+    if args.silence_db is None:
+        args.silence_db = _db
+    if args.min_silence is None:
+        args.min_silence = _ms
+    args.speed = max(0.5, min(1.5, float(args.speed)))
 
     t_all = time.time()
     workdir = args.workdir
@@ -120,12 +135,19 @@ def main(argv=None):
     st("cuts", cuts=len(plan["cuts"]), removed=plan["removed"],
        removed_pct=plan["removed_pct"], segments=len(plan["keeps"]))
 
-    out_w, out_h = render.output_size(info["width"], info["height"])
+    out_w, out_h = render.output_size(info["width"], info["height"], fmt=args.format)
     cap_files = []
     if not args.no_captions and words:
         cues = captions.build_cues(words, plan["keeps"])
+        vertical = args.format == "vertical"
         cap_files = captions.build(cues, os.path.join(workdir, "caps"), out_w, out_h,
-                                   palette=args.palette, style=args.caption_style)
+                                   palette=args.palette, style=args.caption_style,
+                                   size_ratio=0.070 if vertical else 0.052,
+                                   bottom_ratio=0.150 if vertical else 0.055)
+        if args.transition == "fade" or args.speed != 1.0:
+            cap_files = [(p, render.remap_time(s0, plan["keeps"], args.transition, args.speed),
+                          render.remap_time(e0, plan["keeps"], args.transition, args.speed))
+                         for (p, s0, e0) in cap_files]
         log(f"captions: {len(cues)} cues -> {len(cap_files)} overlays")
 
     stats = render.measure_frames(args.input, duration)
@@ -135,7 +157,9 @@ def main(argv=None):
     out_video = os.path.join(outdir, f"{base} - جانتم.mp4")
     with Timer("render"):
         out_info = render.render(args.input, out_video, plan["keeps"], cap_files,
-                                 grade, out_w, out_h)
+                                 grade, out_w, out_h, fmt=args.format,
+                                 transition=args.transition, speed=args.speed,
+                                 quality=args.quality)
     st("render", out_size=out_info["size"], out_duration=round(out_info["duration"], 1))
 
     thumb_path = None
@@ -169,7 +193,10 @@ def main(argv=None):
         "options": {"palette": args.palette, "caption_style": args.caption_style,
                     "clean": not args.no_clean, "cut": not args.no_cut,
                     "grade_strength": args.grade_strength,
-                    "thumb_text": args.thumb_text},
+                    "thumb_text": args.thumb_text, "format": args.format,
+                    "transition": args.transition, "speed": args.speed,
+                    "quality": args.quality, "cut_strength": args.cut_strength},
+        "frame": {"width": out_w, "height": out_h},
         "language": tinfo,
         "asr_ok": asr_ok,
         "elapsed_seconds": round(time.time() - t_all, 1),

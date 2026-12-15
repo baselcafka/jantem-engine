@@ -14,40 +14,69 @@ from .util import log
 
 APP_REPO = os.environ.get("APP_REPO", "baselcafka/jantem")
 STATUS_BRANCH = os.environ.get("STATUS_BRANCH", "status")
+STATUS_NAME = "jantem-status.json"
+HISTORY_MAX = 6
+
+
+def _status_headers(token):
+    return {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
+            "User-Agent": "jantem"}
+
+
+def read_status():
+    """Current payload and blob sha on the status branch ({} when absent)."""
+    import urllib.error
+    import urllib.request
+    token = os.environ.get("STATUS_TOKEN")
+    if not token:
+        return {}, None
+    api = f"https://api.github.com/repos/{APP_REPO}/contents/status.json?ref={STATUS_BRANCH}"
+    try:
+        req = urllib.request.Request(api, headers=_status_headers(token))
+        with urllib.request.urlopen(req, timeout=30) as r:
+            data = json.load(r)
+        import base64
+        raw = base64.b64decode(data.get("content") or "")
+        return json.loads(raw or b"{}"), data.get("sha")
+    except Exception as exc:  # noqa: BLE001
+        log(f"status read failed: {exc}")
+        return {}, None
 
 
 def push_status(payload):
     """Write status.json on the app repo's status branch (no Pages rebuild)."""
-    token = os.environ.get("STATUS_TOKEN")
-    if not token:
-        return
     import base64
     import urllib.error
     import urllib.request
+    token = os.environ.get("STATUS_TOKEN")
+    if not token:
+        log("no STATUS_TOKEN, status not published")
+        return False
     api = f"https://api.github.com/repos/{APP_REPO}/contents/status.json"
     body = json.dumps(payload, ensure_ascii=False, indent=1).encode()
-    headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
-               "User-Agent": "jantem"}
-    sha = None
-    try:
-        req = urllib.request.Request(f"{api}?ref={STATUS_BRANCH}", headers=headers)
-        with urllib.request.urlopen(req, timeout=30) as r:
-            sha = json.load(r).get("sha")
-    except urllib.error.HTTPError as e:
-        if e.code != 404:
-            log(f"status read failed: {e.code}")
-    data = {"message": f"status {payload.get('state', '')}",
-            "content": base64.b64encode(body).decode(),
-            "branch": STATUS_BRANCH}
-    if sha:
-        data["sha"] = sha
-    req = urllib.request.Request(api, data=json.dumps(data).encode(), headers=headers,
-                                 method="PUT")
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            r.read()
-    except Exception as exc:  # noqa: BLE001
-        log(f"status push failed: {exc}")
+    for attempt in range(3):
+        sha = read_status()[1]
+        data = {"message": f"status {payload.get('state', '')}",
+                "content": base64.b64encode(body).decode(),
+                "branch": STATUS_BRANCH}
+        if sha:
+            data["sha"] = sha
+        req = urllib.request.Request(api, data=json.dumps(data).encode(),
+                                     headers=_status_headers(token), method="PUT")
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                r.read()
+            return True
+        except urllib.error.HTTPError as exc:
+            if exc.code in (409, 422) and attempt < 2:
+                time.sleep(1.5)
+                continue
+            log(f"status push failed: {exc.code}")
+            return False
+        except Exception as exc:  # noqa: BLE001
+            log(f"status push failed: {exc}")
+            return False
+    return False
 
 
 def main():
@@ -63,13 +92,19 @@ def main():
     meta = d.get(file_id)
     name = meta.get("name", "video.mp4")
     started = int(time.time())
+    prev, _ = read_status()
     base = {"state": "processing", "stage": "download", "name": name,
-            "file_id": file_id, "started": started, "updated": started}
+            "file_id": file_id, "started": started, "updated": started,
+            "last": prev.get("last"), "history": prev.get("history") or []}
 
     def st(state, stage, **extra):
         base.update({"state": state, "stage": stage, "updated": int(time.time())})
         base.update(extra)
         push_status(base)
+        try:
+            d.put_text(STATUS_NAME, json.dumps(base, ensure_ascii=False), outbox)
+        except Exception as exc:  # noqa: BLE001
+            log(f"drive status failed: {exc}")
 
     src = os.path.join(workdir, "source.mp4")
     try:
@@ -98,6 +133,16 @@ def main():
             argv += ["--grade-strength", str(float(opts["grade"]))]
         if opts.get("thumb_text"):
             argv += ["--thumb-text", str(opts["thumb_text"])[:80]]
+        if opts.get("format") in ("original", "vertical", "square"):
+            argv += ["--format", str(opts["format"])]
+        if opts.get("transition") in ("hard", "fade", "punch"):
+            argv += ["--transition", str(opts["transition"])]
+        if opts.get("quality") in ("normal", "high"):
+            argv += ["--quality", str(opts["quality"])]
+        if opts.get("cut_strength") in ("light", "normal", "strong"):
+            argv += ["--cut-strength", str(opts["cut_strength"])]
+        if isinstance(opts.get("speed"), (int, float)):
+            argv += ["--speed", str(float(opts["speed"]))]
         log(f"options: {opts}")
         code = pipeline.main(argv)
         outdir = os.path.join(workdir, "out")
@@ -115,8 +160,14 @@ def main():
             files.append({"kind": "thumb", "id": t.get("id"), "name": f"{stem} - ثمبنيل.jpg"})
         d.set_app_properties(file_id, {"jantem_state": "done", "jantem_out": str(up.get("id"))})
         warn = None if report.get("asr_ok", True) else "no_transcript"
+        elapsed = int(time.time()) - started
+        entry = {"name": name, "file_id": file_id, "files": files,
+                 "finished": int(time.time()), "elapsed": elapsed,
+                 "cuts": report.get("cuts"), "captions": report.get("captions"),
+                 "frame": report.get("frame"), "options": report.get("options")}
+        history = [entry] + [h for h in (base.get("history") or [])][:HISTORY_MAX - 1]
         st("done", "done", files=files, report=report, warning=warn,
-           finished=int(time.time()), elapsed=int(time.time()) - started)
+           finished=int(time.time()), elapsed=elapsed, last=entry, history=history)
         return 0
     except Exception as exc:  # noqa: BLE001
         log(traceback.format_exc())
