@@ -182,6 +182,16 @@ def main():
                 st("processing", "process")
             except Exception as exc:  # noqa: BLE001
                 log(f"background replace failed, keeping the original: {exc}")
+        if opts.get("popout") is True:
+            try:
+                st("processing", "background")
+                from . import popout as polib
+                popped = os.path.join(workdir, "popout.mp4")
+                polib.apply(src, popped, os.path.join(workdir, "popwork"))
+                src = popped
+                st("processing", "process")
+            except Exception as exc:  # noqa: BLE001
+                log(f"pop out failed, keeping the original: {exc}")
         argv = ["--input", src, "--workdir", workdir,
                 "--name", os.path.splitext(name)[0]]
         if opts.get("cut") is False:

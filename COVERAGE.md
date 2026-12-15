@@ -27,8 +27,8 @@ Source list: https://editfast.shop/en/ (read 2026-12-15).
 ## Missing, with the free route identified
 
 - Split screen (real grid of clips): ffmpeg `xstack`/`hstack`.
-- Flash / beat transitions: beat detection (librosa or aubio, both free) drives
-  ffmpeg flash frames or `xfade`.
+- Beat-synced flash (music-driven): needs a beat detector (librosa or aubio).
+  A flash on every cut is LIVE now (`flash: true`).
 - Wave / ripple / shock: ffmpeg `displace` with a generated displacement map.
 - Pixel: LIVE as a mosaic background (`bg=pixel`), person kept sharp.
 - Text stretch / 3D shapes / animated titles: render text per frame with Pillow
