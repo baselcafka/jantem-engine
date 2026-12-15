@@ -2,6 +2,7 @@
 import json
 import os
 import urllib.parse
+import urllib.error
 import urllib.request
 import uuid
 
@@ -107,8 +108,14 @@ class Drive:
                     location, data=blob, method="PUT",
                     headers={"Content-Length": str(len(blob)),
                              "Content-Range": f"bytes {sent}-{end}/{size}"})
-                with urllib.request.urlopen(put, timeout=1800) as r:
-                    body = r.read()
+                try:
+                    with urllib.request.urlopen(put, timeout=1800) as r:
+                        body = r.read()
+                except urllib.error.HTTPError as exc:
+                    if exc.code == 308:      # chunk accepted, more to send
+                        body = b"{}"
+                    else:
+                        raise
                 sent = end + 1
                 if progress:
                     progress(sent, size)
