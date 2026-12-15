@@ -99,6 +99,12 @@ trusting the log:
   the page's token). Verified by rendering a two-short result in the staging
   page and reading the screenshot at 390 px; if the fetch fails the row falls
   back to the old look.
+- Mosaic background (`bg=pixel`): the person stays sharp, everything else
+  becomes coarse blocks. Proven by putting a colour-bar pattern in the empty
+  part of a real talking clip and reading the output frame: the bars are
+  blocky, the face and shirt are not. The first attempt looked like a no-op
+  because the test clip's background was a plain wall, which mosaics into
+  itself; use a detailed background when you test this again.
 - One-line command box on the page: an Arabic or English sentence ("موسيقى
   و٣ مقاطع و٤٥ ثانية واسرع") is parsed into the existing options, and the page
   shows what it understood before the upload. It only sets options; it never
