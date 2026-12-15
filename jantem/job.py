@@ -149,6 +149,19 @@ def main():
                 st("processing", "process")
             except Exception as exc:  # noqa: BLE001
                 log(f"reframe failed, keeping the original framing: {exc}")
+        try:
+            spd = float(opts.get("speed") or 1.0)
+        except (TypeError, ValueError):
+            spd = 1.0
+        if abs(spd - 1.0) > 0.01:
+            try:
+                st("processing", "speed")
+                from . import speed as splib
+                fast = os.path.join(workdir, "speed.mp4")
+                src = splib.apply(src, fast, spd)
+                st("processing", "process")
+            except Exception as exc:  # noqa: BLE001
+                log(f"speed change failed, keeping the original: {exc}")
         bg_mode = str(opts.get("bg") or "").strip()
         if bg_mode in ("blur", "dark", "ink", "sand"):
             try:
