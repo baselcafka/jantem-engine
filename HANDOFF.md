@@ -112,6 +112,13 @@ trusting the log:
   Trap: the short-mode path in job.py builds its own argument list (`common`);
   a flag added to the other `argv` list never reaches short.py. Add new options
   to `common` and to short.py's argparse, or they are silently ignored.
+- Pop Out (`popout: true`): the video sits in a rounded card with a gold
+  border on a drawn dark gradient, and the person's head is drawn above the
+  card's top edge. Same MediaPipe mask as the background work, composited at
+  full width down to the card's bottom so the face is never clipped by the
+  card's sides. Proven by reading frames of a real render at 2 s and 6 s.
+  Known limit: when the person fills the frame the card is only visible at its
+  corners and border, which is expected.
 - One-line command box on the page: an Arabic or English sentence ("موسيقى
   و٣ مقاطع و٤٥ ثانية واسرع") is parsed into the existing options, and the page
   shows what it understood before the upload. It only sets options; it never

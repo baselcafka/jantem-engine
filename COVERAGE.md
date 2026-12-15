@@ -33,9 +33,7 @@ Source list: https://editfast.shop/en/ (read 2026-12-15).
 - Pixel: LIVE as a mosaic background (`bg=pixel`), person kept sharp.
 - Text stretch / 3D shapes / animated titles: render text per frame with Pillow
   (the caption pipeline already draws Arabic correctly) and overlay.
-- Pop Out (head out of a card): needs person segmentation. Free route:
-  rembg/U2Net or MediaPipe selfie segmentation (onnxruntime), then a card
-  composite with ffmpeg overlay.
+- Pop Out: LIVE (`popout: true`) with MediaPipe segmentation and a drawn card.
 - Face retouch: approximate skin smoothing with a bilateral filter
   (`ffmpeg -vf bilateral` or OpenCV), not a true retouch.
 - B-Roll library: free stock APIs (Pexels, Pixabay) fetched by keyword from the
