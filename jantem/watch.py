@@ -79,9 +79,17 @@ def main():
                 log(f"picked up {fid} ({name})")
                 d.set_app_properties(fid, {"jantem_state": "queued"})
                 os.environ["FILE_ID"] = fid
-                os.environ["JANTEM_OPTIONS"] = joblib.read_options(f)
-                joblib.main()
-                log("job finished, back to watching")
+                os.environ["JANTEM_OPTIONS"] = json.dumps(
+                    joblib.read_options(f), ensure_ascii=False)
+                try:
+                    code = joblib.main()
+                    log(f"job finished (exit {code}), back to watching")
+                except Exception as exc:  # noqa: BLE001
+                    log(f"job crashed: {exc}")
+                    try:
+                        d.set_app_properties(fid, {"jantem_state": "error"})
+                    except Exception:  # noqa: BLE001
+                        pass
                 continue
             idle += 1
             if idle % 15 == 1:
