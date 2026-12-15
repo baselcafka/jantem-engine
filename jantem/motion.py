@@ -125,14 +125,14 @@ def render_track(words, outdir, width, height, fps, start, end, palette="brand")
                        stroke_fill=_rgb("0B0908"))
                 ty += int(size * 1.5)
         elif kind == "num":
-            size = int(height * 0.075)
+            size = int(height * 0.115)
             f = _font(size, 800)
             shown = payload * progress
             txt = str(int(round(shown)))
             scale = 1.0 + 0.08 * (1 - progress)
             f2 = _font(int(size * scale), 800)
-            cx, cy = width // 2, int(height * 0.22)
-            d.text((cx, cy), txt, font=f2, fill=_rgb("FFFFFF"), anchor="mm",
+            cx, cy = width // 2, int(height * 0.20)
+            d.text((cx, cy), txt, font=f2, fill=_rgb("EFCF74"), anchor="mm",
                    stroke_width=max(3, size // 18), stroke_fill=_rgb("0B0908"))
         p = os.path.join(outdir, "_m_%s_%s_%.2f.png" % (kind, str(payload)[:12], progress))
         img.save(p)

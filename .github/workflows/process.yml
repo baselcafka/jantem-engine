@@ -53,5 +53,6 @@ jobs:
           OUT_FOLDER_ID: ${{ secrets.OUT_FOLDER_ID }}
           STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
           JANTEM_WHISPER: ${{ vars.JANTEM_WHISPER || 'small' }}
+          JANTEM_RNNN: assets/sh.rnnn
           JANTEM_OPTIONS: ${{ toJSON(github.event.client_payload.options) }}
         run: python -m jantem.job
