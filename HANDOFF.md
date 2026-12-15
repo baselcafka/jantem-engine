@@ -141,6 +141,23 @@ only makes sense inside a Premiere timeline (do not fake those).
 - The plain-English "edit this" agent that EditFast advertises has no honest
   free CPU route; it was ruled out and the user was told.
 
+
+## Open problem at handover: the watcher stopped picking up files
+
+At 01:17 the long-lived watcher was still marked in_progress but had not
+dispatched anything since 21:18, and it did not pick up two fresh test uploads
+in the inbox (both sat with no appProperties). I cancelled that run and started
+a fresh `watch.yml` (run 49670531424), and the fresh one is running its
+"watch the inbox" step but also dispatched nothing within about ten minutes.
+A manual dispatch of `process.yml` on `main` works fine, so the pipeline itself
+is healthy and the problem is in the watcher's poll or its dispatch call.
+
+Next agent: read the watcher's log first (it was not available through the API
+while the job was in progress, so use the web UI), check whether `pending()`
+raises on the Drive list call, and add a heartbeat log line each poll plus a
+timeout on the Drive calls. Until then, a job only starts if `process.yml` is
+dispatched by hand.
+
 ## Traps hit today (do not rediscover these)
 
 1. **Drive `appProperties` is capped at 124 bytes** (key + value). Options go in
