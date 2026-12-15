@@ -226,6 +226,8 @@ def main():
                     "--max-seconds", str(float(opts.get("max_seconds", 90)))]
             if opts.get("asr") in ("tiny", "base", "small", "medium", "large-v3"):
                 common += ["--whisper", str(opts["asr"])]
+            if opts.get("music"):
+                common.append("--music")
             if opts.get("fillers"):
                 common.append("--fillers")
             if opts.get("motion") is False:

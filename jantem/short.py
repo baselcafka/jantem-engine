@@ -136,9 +136,21 @@ def build(args):
                                         win_end - win_start, palette=args.palette,
                                         hook=(args.thumb_text or "").strip() or None)
 
+    music_path = None
+    if getattr(args, "music", False):
+        try:
+            from . import music as musiclib
+            music_path = os.path.join(args.workdir, "bed.wav")
+            musiclib.make(music_path, max(8.0, min(60.0, win_end - win_start + 2)))
+            log(f"music bed: {music_path}")
+        except Exception as exc:  # noqa: BLE001
+            log(f"music bed failed, rendering without it: {exc}")
+            music_path = None
+
     out = os.path.join(outdir, f"{args.name} - short.mp4")
     with Timer("render"):
         render_short(args.input, wav, out, keeps, capdir, motdir, n_cap, n_mot,
+                     music=music_path, music_level=float(getattr(args, "music_level", 0.22)),
                      zoom=zoom_expr(emphasis_windows(words_w, keeps, 0.0,
                                                      win_end - win_start)))
 
@@ -173,7 +185,7 @@ def build(args):
     return 0
 
 
-def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None):
+def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, music=None, music_level=0.22):
     """One ffmpeg pass: trim/concat, vertical crop, zoom, caption and motion tracks."""
     work = os.path.dirname(out)
     parts, vlabels, alabels = [], [], []
@@ -201,8 +213,19 @@ def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None):
         parts.append(f"{label}[{idx}:v]overlay=0:0:format=auto[withmotion]")
         label = "[withmotion]"
     parts.append(f"{label}null[vout]")
-    parts.append("[ca]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,"
-                 "aformat=sample_fmts=fltp:channel_layouts=stereo[aout]")
+    if music:
+        midx = 2 + (1 if n_cap else 0) + (1 if n_mot else 0)
+        parts.append("[ca]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,"
+                     "aformat=sample_fmts=fltp:channel_layouts=stereo[sp]")
+        parts.append("[sp]asplit=2[spmix][spkey]")
+        parts.append(f"[{midx}:a]volume={music_level:.3f},aresample=48000,"
+                     "aformat=sample_fmts=fltp:channel_layouts=stereo[mus]")
+        parts.append("[mus][spkey]sidechaincompress=threshold=0.02:ratio=9:"
+                     "attack=20:release=350[musd]")
+        parts.append("[spmix][musd]amix=inputs=2:duration=first:weights=1 0.85[aout]")
+    else:
+        parts.append("[ca]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,"
+                     "aformat=sample_fmts=fltp:channel_layouts=stereo[aout]")
     log(f"cap files={len(os.listdir(capdir)) if n_cap else 0} "
         f"mot files={len(os.listdir(motdir)) if n_mot else 0} zoom={'yes' if zoom else 'no'}")
     log("graph: " + " ; ".join(parts)[:900])
@@ -218,6 +241,8 @@ def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None):
     if n_mot:
         cmd += ["-framerate", str(FPS), "-start_number", "0", "-i",
                 os.path.join(motdir, "mot_%05d.png")]
+    if music:
+        cmd += ["-stream_loop", "-1", "-i", music]
     cmd += ["-filter_complex_script", script, "-map", "[vout]", "-map", "[aout]",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
             "-pix_fmt", "yuv420p", "-profile:v", "high", "-level", "4.2",
@@ -235,6 +260,8 @@ def main(argv=None):
     ap.add_argument("--whisper", default=os.environ.get("JANTEM_WHISPER", "small"))
     ap.add_argument("--max-seconds", type=float, default=90.0)
     ap.add_argument("--window-start", type=float, default=-1.0)
+    ap.add_argument("--music", action="store_true")
+    ap.add_argument("--music-level", type=float, default=0.22)
     ap.add_argument("--palette", default="brand")
     ap.add_argument("--audio-strength", default="normal",
                     choices=["soft", "normal", "strong"])
