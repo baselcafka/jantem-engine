@@ -99,6 +99,11 @@ trusting the log:
   the page's token). Verified by rendering a two-short result in the staging
   page and reading the screenshot at 390 px; if the fetch fails the row falls
   back to the old look.
+- One-line command box on the page: an Arabic or English sentence ("موسيقى
+  و٣ مقاطع و٤٥ ثانية واسرع") is parsed into the existing options, and the page
+  shows what it understood before the upload. It only sets options; it never
+  uploads. Verified on staging and live at 390 px. Length snaps up to the
+  nearest offered value (30/60/90).
 
 ## Notes on the music bed
 
