@@ -6,37 +6,21 @@ whisper model and the user's own Drive. No paid API, no GPU, no per-edit step.
 import argparse
 import json
 import os
-import shutil
 import sys
 import time
 
-from . import audio, asr, cut, render, subs, thumb
-from .util import log, probe, run, Timer
+from . import audio, asr, captions, cut, render, thumb
+from .util import log, probe, Timer
 from .brand import BRAND_AR
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def find_fonts():
-    """A directory holding Arabic fonts for libass (shipped fonts first)."""
     from .brand import FONTS_DIR
     if FONTS_DIR and os.path.isdir(FONTS_DIR) and any(
             f.endswith((".ttf", ".otf")) for f in os.listdir(FONTS_DIR)):
         return FONTS_DIR
-    candidates = [
-        os.environ.get("JANTEM_FONTS_DIR"),
-        "/usr/share/fonts/truetype/noto",
-        "/usr/share/fonts/truetype/amiri",
-        "/usr/share/fonts/opentype/noto",
-        "/usr/share/fonts",
-    ]
-    for c in candidates:
-        if c and os.path.isdir(c):
-            for root, _, files in os.walk(c):
-                if any(f.lower().endswith((".ttf", ".otf")) and
-                       ("arab" in f.lower() or "amiri" in f.lower() or "ruqaa" in f.lower()
-                        or "cairo" in f.lower()) for f in files):
-                    return root if root != c else c
     return "/usr/share/fonts"
 
 
@@ -59,17 +43,22 @@ def status_cb(path):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--input", required=True, help="local path of the source video")
+    ap.add_argument("--input", required=True)
     ap.add_argument("--workdir", default="/tmp/jantem-work")
     ap.add_argument("--outdir", default=None)
-    ap.add_argument("--name", default=None, help="base name for outputs")
-    ap.add_argument("--whisper", default=os.environ.get("JANTEM_WHISPER", "base"))
-    ap.add_argument("--no-subs", action="store_true")
-    ap.add_argument("--no-brand", action="store_true")
+    ap.add_argument("--name", default=None)
+    ap.add_argument("--whisper", default=os.environ.get("JANTEM_WHISPER", "small"))
+    ap.add_argument("--no-captions", action="store_true")
+    ap.add_argument("--palette", default="brand")
+    ap.add_argument("--caption-style", default="clean")
+    ap.add_argument("--no-clean", action="store_true")
+    ap.add_argument("--no-cut", action="store_true")
+    ap.add_argument("--grade-strength", type=float, default=1.0)
     ap.add_argument("--no-thumb", action="store_true")
+    ap.add_argument("--thumb-text", default="")
     ap.add_argument("--silence-db", type=float, default=-30.0)
     ap.add_argument("--min-silence", type=float, default=0.6)
-    ap.add_argument("--words-json", default=None, help="cache/reuse a transcript")
+    ap.add_argument("--words-json", default=None)
     args = ap.parse_args(argv)
 
     t_all = time.time()
@@ -85,16 +74,14 @@ def main(argv=None):
     log(f"source: {info}")
     st("probe", duration=round(info["duration"], 1), width=info["width"],
        height=info["height"], fps=round(info["fps"], 2))
-
     duration = info["duration"]
     if duration <= 0:
         raise RuntimeError("could not read the video duration")
 
-    # 1. audio
     wav = os.path.join(workdir, "speech.wav")
     if info["has_audio"]:
         with Timer("audio"):
-            audio.extract(wav, find_rnnn(), args.input)
+            audio.extract(wav, None if args.no_clean else find_rnnn(), args.input)
         levels = audio.measure(wav)
         log(f"audio levels: {levels}")
     else:
@@ -102,7 +89,6 @@ def main(argv=None):
         levels = {}
     st("audio", mean_db=levels.get("mean_db"))
 
-    # 2. transcript
     words, tinfo = [], {"language": "ar", "language_probability": 0.0}
     asr_ok = True
     cache = args.words_json
@@ -123,42 +109,43 @@ def main(argv=None):
             log(f"TRANSCRIPT FAILED, cuts fall back to silence only: {exc}")
     st("transcript", words=len(words), language=tinfo.get("language"))
 
-    # 3. cuts
-    silences = audio.detect_silence(wav, args.silence_db, args.min_silence)
-    plan = cut.plan(silences, words, duration)
-    log(f"cuts: {len(plan['cuts'])} ({plan['silence_cuts']} silence, "
-        f"{plan['repeat_cuts']} repeat) removing {plan['removed']}s "
+    if args.no_cut:
+        plan = {"cuts": [], "keeps": [(0.0, duration)], "removed": 0.0,
+                "removed_pct": 0.0, "silence_cuts": 0, "repeat_cuts": 0, "risky": []}
+    else:
+        silences = audio.detect_silence(wav, args.silence_db, args.min_silence)
+        plan = cut.plan(silences, words, duration)
+    log(f"cuts: {len(plan['cuts'])} removing {plan['removed']}s "
         f"({plan['removed_pct']}%) -> {len(plan['keeps'])} segments")
     st("cuts", cuts=len(plan["cuts"]), removed=plan["removed"],
        removed_pct=plan["removed_pct"], segments=len(plan["keeps"]))
 
-    # 4. subtitles + brand card
     out_w, out_h = render.output_size(info["width"], info["height"])
-    subs_path = None
-    if not args.no_subs and words:
-        cues = subs.build_cues(words, plan["keeps"])
-        subs_path = subs.write(os.path.join(workdir, "subs.ass"), cues, out_w, out_h)
-        log(f"subtitles: {len(cues)} cues")
+    cap_files = []
+    if not args.no_captions and words:
+        cues = captions.build_cues(words, plan["keeps"])
+        cap_files = captions.build(cues, os.path.join(workdir, "caps"), out_w, out_h,
+                                   palette=args.palette, style=args.caption_style)
+        log(f"captions: {len(cues)} cues -> {len(cap_files)} overlays")
 
-    # 5. grade
     stats = render.measure_frames(args.input, duration)
-    grade = render.grade_filter(stats)
+    grade = render.grade_filter(stats, args.grade_strength)
     log(f"frame stats {stats} -> grade {grade}")
 
-    # 6. render
     out_video = os.path.join(outdir, f"{base} - جانتم.mp4")
     with Timer("render"):
-        out_info = render.render(args.input, out_video, plan["keeps"], subs_path,
-                                 find_fonts(), grade, out_w, out_h)
+        out_info = render.render(args.input, out_video, plan["keeps"], cap_files,
+                                 grade, out_w, out_h)
     st("render", out_size=out_info["size"], out_duration=round(out_info["duration"], 1))
 
-    # 7. thumbnail
     thumb_path = None
     if not args.no_thumb:
         try:
             with Timer("thumbnail"):
                 frame = thumb.pick_frame(args.input, duration, workdir)
-                hook = " ".join(w["w"] for w in words[:7]).strip() or BRAND_AR
+                hook = (args.thumb_text or "").strip()
+                if not hook:
+                    hook = " ".join(w["w"] for w in words[:7]).strip() or BRAND_AR
                 if len(hook) > 40:
                     hook = hook[:40].rsplit(" ", 1)[0]
                 thumb_path = thumb.make(frame, os.path.join(outdir, f"{base} - ثمبنيل.jpg"),
@@ -166,7 +153,6 @@ def main(argv=None):
         except Exception as exc:  # noqa: BLE001
             log(f"thumbnail failed: {exc}")
 
-    # 8. report
     report = {
         "source": {"name": os.path.basename(args.input), "duration": round(duration, 1),
                    "width": info["width"], "height": info["height"],
@@ -179,6 +165,11 @@ def main(argv=None):
                  "removed_pct": plan["removed_pct"], "segments": len(plan["keeps"])},
         "riskiest": plan["risky"],
         "grade": grade,
+        "captions": len(cap_files),
+        "options": {"palette": args.palette, "caption_style": args.caption_style,
+                    "clean": not args.no_clean, "cut": not args.no_cut,
+                    "grade_strength": args.grade_strength,
+                    "thumb_text": args.thumb_text},
         "language": tinfo,
         "asr_ok": asr_ok,
         "elapsed_seconds": round(time.time() - t_all, 1),

@@ -76,8 +76,30 @@ def main():
         st("processing", "download")
         d.download(file_id, src, progress=lambda n: log(f"downloaded {n >> 20} MB"))
         st("processing", "process")
-        code = pipeline.main(["--input", src, "--workdir", workdir,
-                              "--name", os.path.splitext(name)[0]])
+        opts = {}
+        try:
+            raw = os.environ.get("JANTEM_OPTIONS") or "{}"
+            opts = json.loads(raw) if raw.strip().startswith("{") else {}
+        except ValueError:
+            opts = {}
+        argv = ["--input", src, "--workdir", workdir,
+                "--name", os.path.splitext(name)[0]]
+        if opts.get("cut") is False:
+            argv.append("--no-cut")
+        if opts.get("clean") is False:
+            argv.append("--no-clean")
+        if opts.get("captions") is False:
+            argv.append("--no-captions")
+        if opts.get("palette"):
+            argv += ["--palette", str(opts["palette"])]
+        if opts.get("style"):
+            argv += ["--caption-style", str(opts["style"])]
+        if isinstance(opts.get("grade"), (int, float)):
+            argv += ["--grade-strength", str(float(opts["grade"]))]
+        if opts.get("thumb_text"):
+            argv += ["--thumb-text", str(opts["thumb_text"])[:80]]
+        log(f"options: {opts}")
+        code = pipeline.main(argv)
         outdir = os.path.join(workdir, "out")
         with open(os.path.join(outdir, "report.json"), encoding="utf-8") as f:
             report = json.load(f)

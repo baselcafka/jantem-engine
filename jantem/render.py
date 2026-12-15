@@ -1,4 +1,4 @@
-"""Single-pass edit: trim, concat, grade, subtitles, encode."""
+"""Single-pass edit: trim, concat, grade, caption overlays, encode."""
 import os
 from .util import log, run, probe
 
@@ -6,7 +6,6 @@ GRADE_SAFE = dict(brightness=0.0, contrast=1.0, saturation=1.0, unsharp=0.0)
 
 
 def measure_frames(src, duration, samples=9):
-    """Average luma / saturation over a handful of frames (cheap signalstats)."""
     ys, sats = [], []
     step = duration / (samples + 1)
     for i in range(1, samples + 1):
@@ -30,7 +29,7 @@ def measure_frames(src, duration, samples=9):
             "satavg": sum(sats) / len(sats) if sats else None}
 
 
-def grade_filter(stats):
+def grade_filter(stats, strength=1.0):
     """One fixed, gentle curve for the whole video: consistency beats per-scene."""
     g = dict(GRADE_SAFE)
     y = stats.get("yavg")
@@ -55,6 +54,11 @@ def grade_filter(stats):
         else:
             g["saturation"] = 1.03
     g["unsharp"] = 0.35
+    k = max(0.0, min(1.0, strength))
+    g["brightness"] *= k
+    g["contrast"] = 1.0 + (g["contrast"] - 1.0) * k
+    g["saturation"] = 1.0 + (g["saturation"] - 1.0) * k
+    g["unsharp"] *= k
     return g
 
 
@@ -68,21 +72,7 @@ def grade_expr(g):
     return ",".join(parts)
 
 
-def build_filtergraph(keeps, src_index=0):
-    """trim/atrim each kept span and concat them. Kept as a script file: 300
-    segments make a long graph."""
-    parts = []
-    labels = []
-    for i, (s, e) in enumerate(keeps):
-        parts.append(f"[{src_index}:v]trim=start={s:.3f}:end={e:.3f},setpts=PTS-STARTPTS[v{i}]")
-        parts.append(f"[{src_index}:a]atrim=start={s:.3f}:end={e:.3f},asetpts=PTS-STARTPTS[a{i}]")
-        labels.append(f"[v{i}][a{i}]")
-    parts.append("".join(labels) + f"concat=n={len(keeps)}:v=1:a=1[cv][ca]")
-    return ";\n".join(parts)
-
-
 def output_size(iw, ih, cap=1080):
-    """Final frame size: keep the source aspect, cap the long side at 1080."""
     if not iw or not ih:
         return 1920, 1080
     long_side = max(iw, ih)
@@ -92,35 +82,43 @@ def output_size(iw, ih, cap=1080):
     return max(w, 2), max(h, 2)
 
 
-def render(src, out, keeps, subs_path, fonts_dir, grade, out_w, out_h, fps=30,
-           has_audio=True, audio_from=None, timeout=14400):
+def build_filtergraph(keeps, src_index=0):
+    parts, labels = [], []
+    for i, (s, e) in enumerate(keeps):
+        parts.append(f"[{src_index}:v]trim=start={s:.3f}:end={e:.3f},setpts=PTS-STARTPTS[v{i}]")
+        parts.append(f"[{src_index}:a]atrim=start={s:.3f}:end={e:.3f},asetpts=PTS-STARTPTS[a{i}]")
+        labels.append(f"[v{i}][a{i}]")
+    parts.append("".join(labels) + f"concat=n={len(keeps)}:v=1:a=1[cv][ca]")
+    return ";\n".join(parts)
+
+
+def render(src, out, keeps, captions, grade, out_w, out_h, fps=30,
+           audio_from=None, timeout=14400):
+    """captions: [(png_path, start, end), ...] already sized to out_w x out_h."""
     workdir = os.path.dirname(out)
     script = os.path.join(workdir, "graph.txt")
     graph = build_filtergraph(keeps)
-    tail = []
-    if subs_path:
-        esc = subs_path.replace("\\", "/").replace(":", "\\:")
-        fdir = fonts_dir.replace("\\", "/").replace(":", "\\:")
-        tail.append(f"[cv]subtitles=filename='{esc}':fontsdir='{fdir}'[sv]")
-        vlabel = "[sv]"
-    else:
-        vlabel = "[cv]"
-    g = grade_expr(grade)
-    chain = []
-    if g:
-        chain.append(g)
-    chain.append(f"fps={fps}")
-    chain.append(f"scale={out_w}:{out_h}:force_original_aspect_ratio=decrease")
-    chain.append(f"pad={out_w}:{out_h}:(ow-iw)/2:(oh-ih)/2")
-    chain.append("setsar=1")
-    tail.append(f"{vlabel}{','.join(chain)}[vout]")
-    tail.append("[ca]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,aformat=sample_fmts=fltp:"
-                "channel_layouts=stereo[aout]")
+
+    chain = [c for c in [grade_expr(grade), f"fps={fps}",
+                         f"scale={out_w}:{out_h}:force_original_aspect_ratio=decrease",
+                         f"pad={out_w}:{out_h}:(ow-iw)/2:(oh-ih)/2", "setsar=1"] if c]
+    tail = [f"[cv]{','.join(chain)},format=yuv420p[base]"]
+    label = "[base]"
+    for i, (png, start, end) in enumerate(captions):
+        idx = i + 1                      # input 0 is the video
+        tail.append(f"{label}[{idx}:v]overlay=0:0:enable='between(t,{start:.2f},{end:.2f})'"
+                    f":format=auto[o{i}]")
+        label = f"[o{i}]"
+    tail.append(f"{label}null[vout]")
+    tail.append("[ca]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,"
+                "aformat=sample_fmts=fltp:channel_layouts=stereo[aout]")
     graph = graph + ";\n" + ";\n".join(tail)
     with open(script, "w", encoding="utf-8") as f:
         f.write(graph)
-    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-nostats",
-           "-i", src]
+
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-nostats", "-i", src]
+    for png, _, _ in captions:
+        cmd += ["-i", png]
     if audio_from and audio_from != src:
         cmd += ["-i", audio_from]
     cmd += ["-filter_complex_script", script, "-map", "[vout]", "-map", "[aout]",
