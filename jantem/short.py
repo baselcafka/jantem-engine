@@ -151,8 +151,10 @@ def build(args):
         deadline = time.time() + 40
         try:
             from . import broll as brlib
-            cands = [w["w"] for w in words_w if len(w["w"]) > 3] or [w["w"] for w in words_w]
-            keyword = cands[len(cands) // 2] if cands else ""
+            toks = [w["w"] for w in words_w if w["w"].strip()]
+            mid = len(toks) // 2
+            # a two-word phrase beats a single word for search relevance
+            keyword = " ".join(toks[max(0, mid - 1):mid + 1]) if toks else ""
             log(f"broll keyword: {keyword!r}")
             got = None
             if keyword:
@@ -280,7 +282,9 @@ def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, 
         cut_at = (max(0.6, keeps[0][1] - keeps[0][0]) if len(keeps) > 1 else 1.2)
         idx = 2 + (1 if n_cap else 0) + (1 if n_mot else 0)
         parts.append(f"[{idx}:v]scale={W}:{H}:force_original_aspect_ratio=increase,"
-                     f"crop={W}:{H},setsar=1[br]")
+                     f"crop={W}:{H},setsar=1,gblur=sigma=24[brbg]")
+        parts.append(f"[{idx}:v]scale={W}:{H}:force_original_aspect_ratio=decrease[brfg]")
+        parts.append("[brbg][brfg]overlay=(W-w)/2:(H-h)/2,setsar=1[br]")
         parts.append(f"{label}[br]overlay=0:0:enable='between(t,{cut_at:.2f},{cut_at + 2.0:.2f})'"
                      f"[withbroll]")
         label = "[withbroll]"

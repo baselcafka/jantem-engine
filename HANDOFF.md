@@ -237,24 +237,27 @@ a worker run started 19 s later, finished green, and the status went to done wit
 a real short, 90 captions and a thumbnail.
 
 
-### B-roll: started on `dev`, NOT proven, do not promote yet
+### B-roll: works on `dev`, two problems before it can go live
 
-`jantem/broll.py` searches Openverse (no key, 100/min anonymous) and downloads a
-commercial-licence image for a keyword taken from the transcript, returning the
-credit line. `short.py --broll` overlays that image full-frame for 2 s over the
-first cut. Wiring is in place and `job.py` passes `--broll` in short mode.
+The overlay now renders: a still from Openverse appears full-frame for 2 s over
+the first cut (proven by reading the frame at 5.6 s of a two-segment render,
+where the photo fills the frame). `jantem/broll.py` searches Openverse without a
+key, downloads a commercial-licence image for a keyword from the transcript and
+returns the credit.
 
-What is proven: the Openverse search and download work from the runner (a real
-query returned a Wikimedia image with creator and licence).
-What is NOT proven: the overlay never showed up in the frames. Two runs, both
-green, no image in the output: the first because there was only one segment and
-the code only placed it at a cut, the second because the Arabic keyword found no
-commercial image and the code silently skipped it. Both are fixed on `dev`
-(a single-segment clip now gets the cutaway at 1.2 s, and a miss is logged), but
-no render has confirmed the overlay yet. Next run: render on `dev`, read the
-frame at 2 s, and only then promote. Also write `broll_credit` next to the output
-(it is captured but not yet stored anywhere).
+Two reasons it is not live yet:
 
+1. Relevance is poor. The keyword is taken from the middle of the transcript
+   ("تقوى") and the first commercial hit was a group photo with no relation to
+   the words. Keyword search alone will not give a cutaway that makes sense.
+2. The still is letterboxed with black bars instead of filling the frame, so the
+   scale/crop in the overlay is not doing what it says.
+
+Also: `broll_credit` is captured but never stored. Write it next to the output
+before shipping.
+
+Do not promote until 1 and 2 are fixed and a frame shows a relevant image
+filling the frame.
 ## Traps hit today (do not rediscover these)
 
 1. **Drive `appProperties` is capped at 124 bytes** (key + value). Options go in

@@ -26,9 +26,16 @@ def search(keyword, limit=5):
         url = item.get("url")
         if not url:
             continue
+        w = item.get("width") or 0
+        h = item.get("height") or 0
         out.append({"url": url, "creator": item.get("creator") or "",
                     "license": item.get("license") or "",
-                    "page": item.get("foreign_landing_url") or ""})
+                    "page": item.get("foreign_landing_url") or "",
+                    "w": int(w), "h": int(h),
+                    "landscape": bool(w and h and w > h)})
+    # a cutaway looks right when it is landscape and big enough to fill a
+    # vertical frame without upscaling mush
+    out.sort(key=lambda r: (r["landscape"], r["w"] * r["h"]), reverse=True)
     return out
 
 
