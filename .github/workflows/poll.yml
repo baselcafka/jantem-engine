@@ -10,7 +10,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: jantem-process
+  group: jantem-process-2
   cancel-in-progress: false
 
 jobs:
