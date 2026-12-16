@@ -257,6 +257,8 @@ def main():
                 common.append("--flash")
             if opts.get("format") in ("vertical", "square", "original"):
                 common += ["--format", str(opts["format"])]
+            if opts.get("broll") is True:
+                common.append("--broll")
             if opts.get("motion") is False:
                 common.append("--no-motion")
             if opts.get("thumb_text"):
