@@ -265,8 +265,9 @@ def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, 
         parts.append(f"{label}drawbox=x=0:y=0:w={W}:h={H}:color=white@0.85:t=fill:"
                      f"enable='{expr}'[flash]")
         label = "[flash]"
-    if broll and len(keeps) > 1:
-        cut_at = max(0.6, keeps[0][1] - keeps[0][0])
+    if broll:
+        # over the first cut when there is one, otherwise a beat into the clip
+        cut_at = (max(0.6, keeps[0][1] - keeps[0][0]) if len(keeps) > 1 else 1.2)
         idx = 2 + (1 if n_cap else 0) + (1 if n_mot else 0)
         parts.append(f"[{idx}:v]scale={W}:{H}:force_original_aspect_ratio=increase,"
                      f"crop={W}:{H},setsar=1[br]")
