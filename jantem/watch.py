@@ -14,7 +14,7 @@ import urllib.request
 
 from . import drive as drivelib
 from . import job as joblib
-from .util import log
+from .util import log, ref
 
 POLL_SECONDS = int(os.environ.get("JANTEM_POLL_SECONDS", "20"))
 MAX_HOURS = float(os.environ.get("JANTEM_MAX_HOURS", "5.4"))
@@ -80,7 +80,7 @@ def dispatch(fid):
                      "User-Agent": "jantem", "Content-Type": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
-                log(f"dispatched worker for {fid}: {r.status} (token {i + 1})")
+                log(f"dispatched a worker for {ref(fid)}: {r.status} (token {i + 1})")
                 return r.status in (201, 204)
         except urllib.error.HTTPError as exc:
             log(f"dispatch with token {i + 1} failed: {exc.code} {exc.read()[:200]!r}")
@@ -99,13 +99,13 @@ def wait_for(d, fid):
             f = d.get(fid)
             state = (f.get("appProperties") or {}).get("jantem_state")
             if state in ("done", "error"):
-                log(f"worker finished {fid}: {state} after {waited}s")
+                log(f"worker finished {ref(fid)}: {state} after {waited}s")
                 return state
         except Exception as exc:  # noqa: BLE001
             log(f"poll failed: {exc}")
         if waited % 300 == 0:
-            log(f"still waiting on {fid} ({waited}s)")
-    log(f"gave up waiting on {fid} after {waited}s")
+            log(f"still waiting on {ref(fid)} ({waited}s)")
+    log(f"gave up waiting on {ref(fid)} after {waited}s")
     return None
 
 
@@ -155,7 +155,7 @@ def fail_status(d, fid, name, reason):
     try:
         d.put_text("jantem-status.json", json.dumps(payload, ensure_ascii=False),
                    os.environ["OUT_FOLDER_ID"])
-        log(f"wrote failure status for {fid}: {reason}")
+        log(f"wrote failure status for {ref(fid)}: {reason}")
     except Exception as exc:  # noqa: BLE001
         log(f"could not write failure status: {exc}")
     try:
@@ -183,7 +183,7 @@ def main():
                 f = todo[0]
                 fid = f["id"]
                 name = f.get("name", "video.mp4")
-                log(f"picked up {fid} ({name})")
+                log(f"picked up {ref(fid)}")
                 tries = (f.get("appProperties") or {}).get("jantem_n") or "0"
                 try:
                     tries = str(int(tries) + 1)
@@ -201,7 +201,7 @@ def main():
                 # no in-process fallback: running the job inside the watcher
                 # has hung before and left the status on "processing" forever.
                 # A job that cannot be started fails loudly instead.
-                log(f"could not dispatch a worker for {fid}")
+                log(f"could not dispatch a worker for {ref(fid)}")
                 fail_status(d, fid, name,
                             "the app could not start a worker for this video")
                 continue

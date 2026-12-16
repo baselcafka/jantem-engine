@@ -13,7 +13,7 @@ import os
 import sys
 
 from . import drive as drivelib
-from .util import log
+from .util import log, ref
 from .watch import dispatch, fail_status, pending
 
 
@@ -34,7 +34,7 @@ def main():
     f = todo[0]
     fid = f["id"]
     name = f.get("name", "video.mp4")
-    log(f"poll: picked up {fid} ({name}), {len(todo)} waiting")
+    log(f"poll: picked up {ref(fid)}, {len(todo)} waiting")
     try:
         d.set_app_properties(fid, {"jantem_state": "queued"})
     except Exception as exc:  # noqa: BLE001

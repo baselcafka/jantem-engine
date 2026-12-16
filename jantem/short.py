@@ -157,11 +157,13 @@ def build(args):
             named = (getattr(args, "broll_q", "") or "").strip()
             if named:
                 keyword = named
-                log(f"broll subject from the user: {keyword!r}")
+                private(keyword)
+                log("broll: using the subject the user typed")
             else:
                 # a two-word phrase beats a single word for search relevance
                 keyword = " ".join(toks[max(0, mid - 1):mid + 1]) if toks else ""
-                log(f"broll keyword (from the transcript): {keyword!r}")
+                private(keyword)
+                log("broll: no subject given, guessing from the transcript")
             # the stock index is English: a non-English keyword finds nothing,
             # so translate it first with the same free offline model the
             # captions use, and never fall back to an unrelated stock photo
@@ -170,7 +172,8 @@ def build(args):
                     from . import translate as trlib
                     en = trlib.translate_lines([keyword])[0].strip()
                     if en:
-                        log(f"broll keyword (en): {en!r}")
+                        private(en)
+                        log("broll: subject translated for the stock index")
                         keyword = en
                 except Exception as exc:  # noqa: BLE001
                     log(f"broll: keyword translation unavailable: {exc}")
@@ -284,7 +287,7 @@ def build(args):
     }
     with open(os.path.join(outdir, "report.json"), "w", encoding="utf-8") as f:
         json.dump(report, f, ensure_ascii=False, indent=2)
-    print(json.dumps(report, ensure_ascii=False))
+    log(json.dumps(report, ensure_ascii=False))
     return 0
 
 

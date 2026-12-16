@@ -212,7 +212,7 @@ def main(argv=None):
         json.dump(report, f, ensure_ascii=False, indent=2)
     st("done", out_size=out_info["size"], elapsed=report["elapsed_seconds"])
     log(f"DONE in {report['elapsed_seconds']}s -> {out_video}")
-    print(json.dumps(report, ensure_ascii=False))
+    log(json.dumps(report, ensure_ascii=False))
     return 0
 
 

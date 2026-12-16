@@ -45,7 +45,7 @@ def fetch(keyword, workdir, limit=5, deadline=None):
     try:
         hits = search(keyword, limit)
     except Exception as exc:  # noqa: BLE001
-        log(f"broll: search failed for {keyword!r}: {exc}")
+        log(f"broll: search failed: {exc}")
         return None
     import time as _time
     for i, hit in enumerate(hits):
@@ -60,7 +60,9 @@ def fetch(keyword, workdir, limit=5, deadline=None):
             if os.path.getsize(path) < 8000:
                 continue
             credit = f"B-roll: {hit['creator'] or 'unknown'} / {hit['license']} / {hit['page']}"
-            log(f"broll: {keyword!r} -> {hit['url'][:80]} ({credit[:60]})")
+            # the keyword is his words and the picture says what it is about:
+            # neither goes into a public log. The credit rides in the report.
+            log("broll: image downloaded, credit recorded in the report")
             return path, credit
         except Exception as exc:  # noqa: BLE001
             log(f"broll: download failed: {exc}")

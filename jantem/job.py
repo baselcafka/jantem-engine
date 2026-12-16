@@ -11,6 +11,7 @@ import traceback
 from . import drive as drivelib
 from . import main as pipeline
 from . import short as shortpipe
+from . import util
 from .util import log, probe
 
 APP_REPO = os.environ.get("APP_REPO", "baselcafka/jantem")
@@ -143,6 +144,9 @@ def main():
 
     meta = d.get(file_id)
     name = meta.get("name", "video.mp4")
+    # the Actions log of this repo is public: keep his file name, its stem and
+    # the Drive id out of it
+    util.private(name, os.path.splitext(name)[0], file_id)
     started = int(time.time())
     prev, _ = read_status()
     base = {"state": "processing", "stage": "download", "name": name,
@@ -267,6 +271,7 @@ def main():
             argv += ["--cut-strength", str(opts["cut_strength"])]
         if isinstance(opts.get("speed"), (int, float)):
             argv += ["--speed", str(float(opts["speed"]))]
+        util.private(opts.get("thumb_text"), opts.get("broll_q"))
         log(f"options: {opts}")
         if opts.get("mode", "short") == "short":
             parts = 1

@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import shutil
@@ -6,8 +7,37 @@ import sys
 import time
 
 
+# Anything registered here is stripped from every log line. The Actions logs of
+# this repo are public, so the user's file name, his own words (a thumbnail
+# headline, a b-roll subject) and Drive ids must never appear in them. The real
+# values stay in the status document written to his Drive, which only his token
+# can read.
+_PRIVATE = []
+
+
+def private(*values):
+    """Register strings that must never reach a log line."""
+    for v in values:
+        v = str(v or "").strip()
+        if len(v) >= 3 and v not in _PRIVATE:
+            _PRIVATE.append(v)
+
+
+def ref(value):
+    """A short, stable label for a job id. Public logs carry this, never the id."""
+    return "job-" + hashlib.sha1(str(value or "").encode()).hexdigest()[:6]
+
+
+def redact(text):
+    out = str(text)
+    for v in _PRIVATE:
+        if v:
+            out = out.replace(v, "<video>")
+    return out
+
+
 def log(msg):
-    print(f"[jantem] {msg}", flush=True)
+    print(f"[jantem] {redact(msg)}", flush=True)
 
 
 def run(cmd, capture=False, check=True, quiet=False, timeout=None):

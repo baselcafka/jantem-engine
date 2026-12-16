@@ -54,7 +54,7 @@ def translate_lines(lines):
         try:
             en = tr.translate(key, "ar", "en").strip()
         except Exception as exc:  # noqa: BLE001
-            log(f"translate failed on {key[:20]!r}: {exc}")
+            log(f"translate failed on a line: {exc}")
             en = ""
         _CACHE[key] = en
         out.append(en)
