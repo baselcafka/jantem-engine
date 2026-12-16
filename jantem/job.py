@@ -45,7 +45,7 @@ def read_status():
         return {}, None
 
 
-PUBLIC_FIELDS = ("state", "stage", "started", "updated", "finished", "warning")
+PUBLIC_FIELDS = ("state", "stage", "source", "started", "updated", "finished", "warning")
 
 
 def public_status(payload):
@@ -113,6 +113,26 @@ def push_status(payload):
             log(f"status push failed: {exc}")
             return False
     return False
+
+
+def job_source():
+    """Where this job came from.
+
+    Only a file the watcher picked out of his inbox is a real job. Anything
+    else is a test, and a test must not be able to reach the page he looks at,
+    so it writes its own status file and leaves his alone.
+    """
+    path = os.environ.get("GITHUB_EVENT_PATH")
+    try:
+        with open(path, encoding="utf-8") as f:
+            event = json.load(f)
+    except Exception:  # noqa: BLE001
+        return "test"
+    inputs = event.get("inputs") if isinstance(event.get("inputs"), dict) else {}
+    payload = event.get("client_payload")
+    if not isinstance(payload, dict):
+        payload = {}
+    return str(inputs.get("source") or payload.get("source") or "test").lower()
 
 
 def event_file_id():
@@ -188,6 +208,13 @@ def main():
     os.makedirs(workdir, exist_ok=True)
     d = drivelib.Drive()
 
+    global STATUS_NAME
+    source = job_source()
+    if source != "inbox":
+        # a test run keeps its status to itself: the file his page reads is
+        # written only by a job that came from his inbox
+        STATUS_NAME = "jantem-status-test.json"
+
     meta = d.get(file_id)
     name = meta.get("name", "video.mp4")
     # the Actions log of this repo is public: keep his file name, its stem and
@@ -196,6 +223,7 @@ def main():
     started = int(time.time())
     prev, _ = read_status()
     base = {"state": "processing", "stage": "download", "name": name,
+            "source": source,
             "file_id": file_id, "started": started, "updated": started,
             "last": prev.get("last"), "history": prev.get("history") or []}
 
