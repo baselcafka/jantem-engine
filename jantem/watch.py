@@ -28,6 +28,18 @@ REPO = os.environ.get("ENGINE_REPO", "baselcafka/jantem-engine")
 WORKFLOW = os.environ.get("WATCH_WORKFLOW", "watch.yml")
 PROCESS_WORKFLOW = os.environ.get("PROCESS_WORKFLOW", "process.yml")
 VIDEO = "video/"
+# Ids the watcher must never dispatch, kept on our side so nothing has to be
+# written on his file. A leftover test upload in his inbox would otherwise be
+# processed on every poll and burn his free minutes.
+SKIP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "skip_ids.json")
+
+
+def skip_ids():
+    try:
+        with open(SKIP_FILE, encoding="utf-8") as f:
+            return set(str(i) for i in (json.load(f).get("ids") or []))
+    except Exception:  # noqa: BLE001
+        return set()
 
 
 def rearm():
@@ -113,6 +125,9 @@ def wait_for(d, fid):
     return None
 
 
+SKIP_IDS = skip_ids()
+
+
 def pending(d):
     files = d.list_folder(os.environ["INBOX_FOLDER_ID"], page_size=100)
     out = []
@@ -121,6 +136,8 @@ def pending(d):
             continue
         state = (f.get("appProperties") or {}).get("jantem_state")
         if state in ("done", "error"):
+            continue
+        if f.get("id") in SKIP_IDS:
             continue
         size = int(f.get("size") or 0)
         if size > MAX_BYTES:
