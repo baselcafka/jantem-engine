@@ -466,6 +466,10 @@ def main():
             warn = "no_captions"
         elif not report.get("asr_ok", True):
             warn = "no_transcript"
+        elif (opts.get("mode", "short") == "short" and int(opts.get("parts") or 1) == 1
+              and float((report.get("source") or {}).get("duration") or 0) > 300):
+            # a long upload is fine, but he should know the short is a slice of it
+            warn = "long_video"
         elif int(report.get("dropped") or 0) >= 5:
             # whisper was unsure about whole stretches: the captions are still
             # drawn, but he should know they are rough rather than trust them
