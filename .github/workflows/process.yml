@@ -58,7 +58,6 @@ jobs:
 
       - name: process one video
         env:
-          FILE_ID: ${{ github.event.client_payload.file_id || github.event.inputs.file_id }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}

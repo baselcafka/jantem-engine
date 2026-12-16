@@ -115,6 +115,24 @@ def push_status(payload):
     return False
 
 
+def event_file_id():
+    """The job's Drive file id, from the event payload.
+
+    Not an env var: a step's env block is printed in the Actions log, and that
+    log is public.
+    """
+    path = os.environ.get("GITHUB_EVENT_PATH")
+    if not path or not os.path.exists(path):
+        return None
+    try:
+        with open(path, encoding="utf-8") as f:
+            event = json.load(f)
+    except Exception:  # noqa: BLE001
+        return None
+    return ((event.get("inputs") or {}).get("file_id")
+            or (event.get("client_payload") or {}).get("file_id"))
+
+
 def event_options():
     """Options carried by the event itself (a test override).
 
@@ -160,7 +178,8 @@ def read_options(meta):
 
 
 def main():
-    file_id = os.environ.get("FILE_ID") or (sys.argv[1] if len(sys.argv) > 1 else None)
+    file_id = (event_file_id() or os.environ.get("FILE_ID")
+               or (sys.argv[1] if len(sys.argv) > 1 else None))
     if not file_id:
         raise SystemExit("no file_id")
     inbox = os.environ["INBOX_FOLDER_ID"]

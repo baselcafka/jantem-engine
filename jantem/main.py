@@ -10,7 +10,7 @@ import sys
 import time
 
 from . import audio, asr, captions, cut, render, thumb
-from .util import log, probe, Timer
+from .util import log, log_report, probe, Timer
 from .brand import BRAND_AR
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -212,7 +212,7 @@ def main(argv=None):
         json.dump(report, f, ensure_ascii=False, indent=2)
     st("done", out_size=out_info["size"], elapsed=report["elapsed_seconds"])
     log(f"DONE in {report['elapsed_seconds']}s -> {out_video}")
-    log(json.dumps(report, ensure_ascii=False))
+    log_report(report)
     return 0
 
 

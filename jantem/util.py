@@ -51,6 +51,31 @@ def run(cmd, capture=False, check=True, quiet=False, timeout=None):
     return p
 
 
+def log_report(report):
+    """A log-safe summary of a job report: counts and timings only.
+
+    No paths, no credits, nothing that names the video: the full report goes
+    into the status document written to the user's Drive.
+    """
+    src = report.get("source") or {}
+    out = report.get("output") or {}
+    safe = {
+        "mode": report.get("mode"),
+        "source": {k: src.get(k) for k in ("duration", "width", "height", "size")},
+        "window": report.get("window"),
+        "output": {k: out.get(k) for k in ("duration", "size", "frame")},
+        "cuts": report.get("cuts"),
+        "captions": report.get("captions"),
+        "motion_frames": report.get("motion_frames"),
+        "broll": bool((report.get("broll") or {}).get("credit")),
+        "sfx_placed": (report.get("sfx") or {}).get("placed"),
+        "thumbnail": bool(report.get("thumbnail")),
+        "asr_ok": report.get("asr_ok"),
+        "elapsed": report.get("elapsed"),
+    }
+    log(json.dumps(safe, ensure_ascii=False))
+
+
 def probe(path):
     p = run(["ffprobe", "-v", "error", "-print_format", "json",
              "-show_format", "-show_streams", path], capture=True)

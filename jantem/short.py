@@ -11,7 +11,7 @@ import os
 import time
 
 from . import audio, asr, capvideo, cut, motion, thumb
-from .util import log, probe, private, run, Timer
+from .util import log, log_report, probe, private, run, Timer
 
 W, H, FPS = 1080, 1920, 30
 CAPW, CAPH = 1080, 1920   # the caption and motion tracks are designed at this size
@@ -287,7 +287,7 @@ def build(args):
     }
     with open(os.path.join(outdir, "report.json"), "w", encoding="utf-8") as f:
         json.dump(report, f, ensure_ascii=False, indent=2)
-    log(json.dumps(report, ensure_ascii=False))
+    log_report(report)
     return 0
 
 
