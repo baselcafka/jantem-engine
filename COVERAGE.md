@@ -22,6 +22,8 @@ Source list: https://editfast.shop/en/ (read 2026-12-15).
 | Remove background (partial) | `bg=blur` background replacement, person sharp | frames |
 | Split Screen (partial) | `parts=N` splits one upload into N shorts | frames + multi-result page |
 | Thumbnail | caption thumbnail per output | frames |
+| B-Roll | `broll: true` + `broll_q` (the subject the user types); one CC photo over the first cut for 2 s, credit on the output file | frame read: a Cairo courtyard under the caption bar |
+| Sound effects | `sfx: true`; one whoosh per cut from the same keyless index | A/B on identical options, plus a silent-source run |
 
 ## Missing, with the free route identified
 
@@ -42,17 +44,17 @@ Source list: https://editfast.shop/en/ (read 2026-12-15).
 
 - Face retouch: approximate skin smoothing with a bilateral filter
   (`ffmpeg -vf bilateral` or OpenCV), not a true retouch.
-- B-Roll library: no key needed. Openverse answers anonymously (checked
-  2026-12-15): `https://api.openverse.org/v1/images/?q=<words>&license_type=commercial&page_size=5`
-  returns CC images with `url`, `creator`, `license` and `foreign_landing_url`.
-  Limits are 100/min and 1000/day per anonymous client. Route: pull two or three
-  keywords from the transcript, fetch one image per keyword, Ken-Burns each for
-  2 s, overlay it on a cut point, and put the credit line in the description of
-  the output (not burned into the frame). Audio has the same API at
-  `/v1/audio/` for the sound-effect side.
-- Sound effects library / automatic SFX: Openverse `/v1/audio/` is the keyless
-  route; freesound and Pixabay both need a key. Place one effect per cut, not on
-  beats (see the beat-flash note above).
+- B-Roll library: LIVE. `broll: true` with `broll_q` set to the subject the
+  user typed; the search is Openverse (anonymous, keyless, 100/min, 1000/day),
+  and a non-English subject is translated to English first because the index only
+  matches English. With no subject the pipeline falls back to a two-word phrase
+  from the transcript, which is a coin flip on relevance: name the subject.
+  Honest limits: one photo, at the first cut, for 2 s, still (no Ken-Burns); the
+  credit is written into the report and onto the output file's description, never
+  burned into the frame.
+- Sound effects: LIVE. `sfx: true` places a whoosh on each cut from Openverse
+  `/v1/audio/` (keyless). One per cut, never closer than 1.2 s, at most eight, so
+  a fast-cut clip cannot turn into a machine gun.
 - Speed ramp: LIVE (`ramp: true`), five slices, captions stay in sync.
 - Trip on a map: static OSM map tiles + ffmpeg overlay of a moving marker.
 - AI Studio Voice (TTS): Piper or Coqui TTS, both free and CPU-capable.
@@ -72,7 +74,9 @@ here, only an upload and an output. Do not fake them.
 
 ## Order I would build the missing ones
 
-1. Split screen (needs a second source; pure ffmpeg).
-2. Beat-driven Flash and automatic SFX (one beat detector unlocks both).
-3. Pop Out via segmentation (biggest visual payoff for reels).
-4. Templates and the command grammar (makes the page feel like a tool, not a form).
+1. Voice-over (AI Studio Voice): Piper TTS is free and runs on CPU; the Arabic
+   voice ar_JO-kareem-medium synthesises in about a second and the model is
+   63 MB, downloaded once per job. Reads MSA, not Egyptian dialect.
+2. Split screen (needs a second source; pure ffmpeg).
+3. Wave / ripple / shock (ffmpeg `displace` with a generated map).
+4. Trip on a map (static OSM tiles + a moving marker overlay).
