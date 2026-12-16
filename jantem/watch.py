@@ -23,6 +23,7 @@ MAX_HOURS = float(os.environ.get("JANTEM_MAX_HOURS", "5.4"))
 STALE_QUEUE_SECONDS = int(os.environ.get("JANTEM_STALE_QUEUE_SECONDS", "900"))
 # how many times one file may be handed to a worker before it is left alone
 MAX_TRIES = int(os.environ.get("JANTEM_MAX_TRIES", "3"))
+MAX_BYTES = int(float(os.environ.get("JANTEM_MAX_MB", "100")) * 1024 * 1024)
 REPO = os.environ.get("ENGINE_REPO", "baselcafka/jantem-engine")
 WORKFLOW = os.environ.get("WATCH_WORKFLOW", "watch.yml")
 PROCESS_WORKFLOW = os.environ.get("PROCESS_WORKFLOW", "process.yml")
@@ -117,6 +118,21 @@ def pending(d):
             continue
         state = (f.get("appProperties") or {}).get("jantem_state")
         if state in ("done", "error"):
+            continue
+        size = int(f.get("size") or 0)
+        if size > MAX_BYTES:
+            # a long upload would eat a big slice of his free minutes in one job,
+            # and he has no card to buy more. Mark it and leave it alone, with a
+            # reason he can read, rather than let the queue pick it up.
+            if state != "skipped":
+                try:
+                    d.set_app_properties(f["id"], {
+                        "jantem_state": "skipped",
+                        "jantem_reason": f"too large: {size // (1024 * 1024)} MB, "
+                                         f"the cap is {MAX_BYTES // (1024 * 1024)} MB"})
+                    log(f"skipped {ref(f['id'])}: over the size cap")
+                except Exception as exc:  # noqa: BLE001
+                    log(f"could not mark the oversized file: {exc}")
             continue
         if state == "queued":
             # a file we already handed to a worker is not picked again until it
