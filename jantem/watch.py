@@ -21,6 +21,8 @@ MAX_HOURS = float(os.environ.get("JANTEM_MAX_HOURS", "5.4"))
 # a file marked queued this recently is assumed to be picked up already;
 # older than this it is treated as abandoned and retried
 STALE_QUEUE_SECONDS = int(os.environ.get("JANTEM_STALE_QUEUE_SECONDS", "900"))
+# how many times one file may be handed to a worker before it is left alone
+MAX_TRIES = int(os.environ.get("JANTEM_MAX_TRIES", "3"))
 REPO = os.environ.get("ENGINE_REPO", "baselcafka/jantem-engine")
 WORKFLOW = os.environ.get("WATCH_WORKFLOW", "watch.yml")
 PROCESS_WORKFLOW = os.environ.get("PROCESS_WORKFLOW", "process.yml")
@@ -120,6 +122,14 @@ def pending(d):
             # a file we already handed to a worker is not picked again until it
             # has been sitting queued for a long time. The stamp lives in the
             # file's own properties, so a restarted watcher still sees it.
+            tries = (f.get("appProperties") or {}).get("jantem_n") or "0"
+            try:
+                if int(tries) >= MAX_TRIES:
+                    # it has been handed to a worker this many times already:
+                    # stop it blocking the queue behind it
+                    continue
+            except ValueError:
+                pass
             stamp = (f.get("appProperties") or {}).get("jantem_q")
             try:
                 waited = time.time() - float(stamp)
@@ -174,8 +184,14 @@ def main():
                 fid = f["id"]
                 name = f.get("name", "video.mp4")
                 log(f"picked up {fid} ({name})")
+                tries = (f.get("appProperties") or {}).get("jantem_n") or "0"
+                try:
+                    tries = str(int(tries) + 1)
+                except ValueError:
+                    tries = "1"
                 d.set_app_properties(fid, {"jantem_state": "queued",
-                                           "jantem_q": str(int(time.time()))})
+                                           "jantem_q": str(int(time.time())),
+                                           "jantem_n": tries})
                 if dispatch(fid):
                     # do not block on the worker: process.yml has its own
                     # concurrency group, so dispatching the next file is safe and
