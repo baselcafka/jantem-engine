@@ -14,6 +14,7 @@ from . import audio, asr, capvideo, cut, motion, thumb
 from .util import log, probe, run, Timer
 
 W, H, FPS = 1080, 1920, 30
+CAPW, CAPH = 1080, 1920   # the caption and motion tracks are designed at this size
 KEY_WORDS = ("أهم", "مهم", "خطأ", "غلط", "سر", "السر", "أكبر", "أصغر", "أول", "تاني",
              "فلوس", "جنيه", "دولار", "بالمية", "%")
 
@@ -150,14 +151,14 @@ def build(args):
                 translator = trlib.translate_lines
             except Exception as exc:  # noqa: BLE001
                 log(f"translation unavailable: {exc}")
-        n_cap = capvideo.render_track(words_w, capdir, W, H, FPS, 0.0, win_end - win_start,
+        n_cap = capvideo.render_track(words_w, capdir, CAPW, CAPH, FPS, 0.0, win_end - win_start,
                                       palette=args.palette, bottom_ratio=0.20,
                                       blank_before=0.0 if args.no_motion else motion.HOOK_SECONDS,
                                       translate=translator)
     n_mot = 0
     if not args.no_motion:
         with Timer("motion"):
-            n_mot = motion.render_track(words_w, motdir, W, H, FPS, 0.0,
+            n_mot = motion.render_track(words_w, motdir, CAPW, CAPH, FPS, 0.0,
                                         win_end - win_start, palette=args.palette,
                                         hook=(args.thumb_text or "").strip() or None)
 
@@ -233,11 +234,21 @@ def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, 
                      f":d=1:s={W}x{H}:fps={FPS}[zoomed]")
         label = "[zoomed]"
     if n_cap:
-        parts.append(f"{label}[2:v]overlay=0:0:format=auto[withcaps]")
+        if (CAPW, CAPH) != (W, H):
+            # the caption track is drawn at the design size; scale it to the
+            # output so the layout is never cut off in a shorter frame
+            parts.append(f"[2:v]scale={W}:{H}[caps]")
+            parts.append(f"{label}[caps]overlay=0:0:format=auto[withcaps]")
+        else:
+            parts.append(f"{label}[2:v]overlay=0:0:format=auto[withcaps]")
         label = "[withcaps]"
     if n_mot:
         idx = 3 if n_cap else 2
-        parts.append(f"{label}[{idx}:v]overlay=0:0:format=auto[withmotion]")
+        if (CAPW, CAPH) != (W, H):
+            parts.append(f"[{idx}:v]scale={W}:{H}[mot]")
+            parts.append(f"{label}[mot]overlay=0:0:format=auto[withmotion]")
+        else:
+            parts.append(f"{label}[{idx}:v]overlay=0:0:format=auto[withmotion]")
         label = "[withmotion]"
     if flash and len(keeps) > 1:
         marks, t = [], 0.0
