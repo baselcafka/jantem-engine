@@ -42,14 +42,18 @@ Source list: https://editfast.shop/en/ (read 2026-12-15).
 
 - Face retouch: approximate skin smoothing with a bilateral filter
   (`ffmpeg -vf bilateral` or OpenCV), not a true retouch.
-- B-Roll library: no key needed. Openverse answers anonymously (checked
-  2026-12-15): `https://api.openverse.org/v1/images/?q=<words>&license_type=commercial&page_size=5`
+- B-Roll library: built on `dev`, NOT live (relevance open). Openverse answers
+  anonymously (checked 2026-12-15):
+  `https://api.openverse.org/v1/images/?q=<words>&license_type=commercial&page_size=5`
   returns CC images with `url`, `creator`, `license` and `foreign_landing_url`.
-  Limits are 100/min and 1000/day per anonymous client. Route: pull two or three
-  keywords from the transcript, fetch one image per keyword, Ken-Burns each for
-  2 s, overlay it on a cut point, and put the credit line in the description of
-  the output (not burned into the frame). Audio has the same API at
-  `/v1/audio/` for the sound-effect side.
+  Limits are 100/min and 1000/day per anonymous client. What exists: a phrase is
+  taken from the transcript, translated to English with the offline translator
+  when it is not English, one image is fetched, and it is overlaid full-frame
+  (blurred fill behind, no black bars) for 2 s at the first cut, with the credit
+  written into the job report. Proven by reading the output frames. What is
+  missing: the image does not reliably match what is being said, and the overlay
+  is drawn over the captions. Audio has the same API at `/v1/audio/` for the
+  sound-effect side.
 - Sound effects library / automatic SFX: Openverse `/v1/audio/` is the keyless
   route; freesound and Pixabay both need a key. Place one effect per cut, not on
   beats (see the beat-flash note above).
