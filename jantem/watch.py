@@ -7,7 +7,6 @@ it finds, and re-arms itself before the 6-hour job ceiling.
 """
 import json
 import os
-import subprocess
 import sys
 import time
 import urllib.error
@@ -144,36 +143,6 @@ def fail_status(d, fid, name, reason):
         log(f"could not mark the file failed: {exc}")
 
 
-def run_inprocess(d, fid, name, opts, timeout=None):
-    """Run the job in a child process with a hard timeout.
-
-    A child process can be killed; the old in-process call could hang forever and
-    leave the status on 'processing' with nothing to see.
-    """
-    if timeout is None:
-        timeout = int(os.environ.get("JANTEM_JOB_TIMEOUT", "1500"))
-    env = os.environ.copy()
-    env["FILE_ID"] = fid
-    env["JANTEM_OPTIONS"] = json.dumps(opts or {}, ensure_ascii=False)
-    log(f"running the job in-process with a {timeout}s timeout")
-    try:
-        p = subprocess.run([sys.executable, "-m", "jantem.job"], env=env,
-                           timeout=timeout)
-        code = p.returncode
-    except subprocess.TimeoutExpired:
-        log(f"job for {fid} hit the {timeout}s timeout; marking it failed")
-        fail_status(d, fid, name, f"the job ran past {timeout // 60} minutes and was stopped")
-        return "timeout"
-    except Exception as exc:  # noqa: BLE001
-        log(f"job for {fid} could not start: {exc}")
-        fail_status(d, fid, name, f"the job could not start: {exc}")
-        return "error"
-    if code != 0:
-        log(f"job for {fid} exited {code}")
-        fail_status(d, fid, name, f"the job stopped with exit code {code}")
-        return code
-    return 0
-
 def main():
     started = time.time()
     log(f"watcher up: poll={POLL_SECONDS}s max={MAX_HOURS}h")
@@ -201,13 +170,12 @@ def main():
                     # one slow job can never wedge the watcher
                     log("dispatched; back to watching")
                     continue
-                log("falling back to an in-process run")
-                try:
-                    opts = joblib.read_options(f)
-                except Exception:  # noqa: BLE001
-                    opts = {}
-                code = run_inprocess(d, fid, name, opts)
-                log(f"in-process job finished ({code}), back to watching")
+                # no in-process fallback: running the job inside the watcher
+                # has hung before and left the status on "processing" forever.
+                # A job that cannot be started fails loudly instead.
+                log(f"could not dispatch a worker for {fid}")
+                fail_status(d, fid, name,
+                            "the app could not start a worker for this video")
                 continue
             idle += 1
             # heartbeat: every poll says it ran, so a silent stall is visible

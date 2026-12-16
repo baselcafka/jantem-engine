@@ -13,9 +13,8 @@ import os
 import sys
 
 from . import drive as drivelib
-from . import job as joblib
 from .util import log
-from .watch import dispatch, pending, run_inprocess
+from .watch import dispatch, fail_status, pending
 
 
 def main():
@@ -45,14 +44,9 @@ def main():
     if dispatch(fid):
         log("poll: dispatched a worker")
         return 0
-    log("poll: dispatch failed, falling back to an in-process run")
-    try:
-        opts = joblib.read_options(f)
-    except Exception:  # noqa: BLE001
-        opts = {}
-    code = run_inprocess(d, fid, name, opts)
-    log(f"poll: job finished ({code})")
-    return 0 if code == 0 else 1
+    log("poll: dispatch failed; marking the video as failed so it is visible")
+    fail_status(d, fid, name, "the app could not start a worker for this video")
+    return 1
 
 
 if __name__ == "__main__":
