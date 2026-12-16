@@ -147,30 +147,24 @@ def build(args):
     broll_img = None
     broll_credit = ""
     if getattr(args, "broll", False):
+        # bounded: a slow or empty stock search must never stall the render
+        deadline = time.time() + 40
         try:
             from . import broll as brlib
             cands = [w["w"] for w in words_w if len(w["w"]) > 3] or [w["w"] for w in words_w]
             keyword = cands[len(cands) // 2] if cands else ""
             log(f"broll keyword: {keyword!r}")
+            got = None
             if keyword:
-                bdir = os.path.join(args.workdir, "broll")
-                got = brlib.fetch(keyword, bdir)
-                if not got:
-                    # Arabic keywords often have no commercial image; try the
-                    # English word, then a safe generic one
-                    try:
-                        from . import translate as trlib
-                        en = trlib.translate_lines([keyword])[0]
-                        log(f"broll: retrying in English: {en!r}")
-                        got = brlib.fetch(en, bdir)
-                    except Exception as exc:  # noqa: BLE001
-                        log(f"broll: english retry failed: {exc}")
-                if not got:
-                    got = brlib.fetch("nature", bdir)
-                if got:
-                    broll_img, broll_credit = got
-                else:
-                    log(f"broll: no usable image for {keyword!r}, skipping the cutaway")
+                got = brlib.fetch(keyword, os.path.join(args.workdir, "broll"),
+                                  deadline=deadline)
+            if not got and time.time() < deadline:
+                got = brlib.fetch("nature", os.path.join(args.workdir, "broll"),
+                                  deadline=deadline)
+            if got:
+                broll_img, broll_credit = got
+            else:
+                log("broll: no usable image, skipping the cutaway")
         except Exception as exc:  # noqa: BLE001
             log(f"broll skipped: {exc}")
 
