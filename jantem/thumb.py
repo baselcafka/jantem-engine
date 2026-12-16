@@ -16,7 +16,25 @@ TITLE_TTF = "ArefRuqaa-Bold.ttf"
 BODY_TTF = "NotoNaskhArabic[wght].ttf"
 
 
-def _font(name, size):
+LATIN_TTF = "NotoSans-Bold.ttf"
+SYSTEM_LATIN = ("/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
+
+
+def _shape(language):
+    if language == "ar":
+        return "rtl", "ar"
+    return "ltr", (language or "en")
+
+
+def _font(name, size, language="ar"):
+    if language != "ar":
+        for path in [os.path.join(FONTS_DIR, LATIN_TTF)] + list(SYSTEM_LATIN):
+            if os.path.exists(path):
+                try:
+                    return ImageFont.truetype(path, size)
+                except OSError:
+                    continue
     path = os.path.join(FONTS_DIR, name)
     try:
         return ImageFont.truetype(path, size)
@@ -52,12 +70,12 @@ def pick_frame(src, duration, workdir, count=12):
     return best
 
 
-def _wrap(draw, text, font, max_w):
+def _wrap(draw, text, font, max_w, direction="rtl", language="ar"):
     words = text.split()
     lines, cur = [], ""
     for w in words:
         trial = (cur + " " + w).strip()
-        if draw.textlength(trial, font=font, direction="rtl", language="ar") <= max_w or not cur:
+        if draw.textlength(trial, font=font, direction=direction, language=language) <= max_w or not cur:
             cur = trial
         else:
             lines.append(cur)
@@ -71,7 +89,7 @@ def _hex(c):
     return tuple(int(c[i:i + 2], 16) for i in (0, 2, 4))
 
 
-def make(frame_png, out_jpg, hook, workdir, width=W, height=H):
+def make(frame_png, out_jpg, hook, workdir, width=W, height=H, language="ar"):
     img = Image.open(frame_png).convert("RGB")
     # cover-fit to the canvas
     scale = max(width / img.width, height / img.height)
@@ -90,25 +108,26 @@ def make(frame_png, out_jpg, hook, workdir, width=W, height=H):
     img = Image.composite(Image.new("RGB", (width, height), _hex(BLACK)), img, scrim)
 
     draw = ImageDraw.Draw(img)
+    dr, dl = _shape(language)
     hook = (hook or BRAND_AR).strip()
 
     # hook: biggest size that fits two or three lines
     size = 104
     while size > 44:
-        font = _font(TITLE_TTF, size)
-        lines = _wrap(draw, hook, font, width - 150)
-        widest = max(draw.textlength(l, font=font, direction="rtl", language="ar") for l in lines)
+        font = _font(TITLE_TTF, size, language)
+        lines = _wrap(draw, hook, font, width - 150, dr, dl)
+        widest = max(draw.textlength(l, font=font, direction=dr, language=dl) for l in lines)
         if len(lines) <= 2 and widest <= width - 130:
             break
         size -= 6
-    font = _font(TITLE_TTF, size)
-    lines = _wrap(draw, hook, font, width - 150)
+    font = _font(TITLE_TTF, size, language)
+    lines = _wrap(draw, hook, font, width - 150, dr, dl)
     line_h = int(size * 1.30)
     block_h = line_h * len(lines)
     y = height - block_h - int(height * 0.13)
     for line in lines:
         draw.text((width // 2, y), line, font=font, fill=_hex(CREAM), anchor="ma",
-                  direction="rtl", language="ar", stroke_width=max(4, size // 18),
+                  direction=dr, language=dl, stroke_width=max(4, size // 18),
                   stroke_fill=_hex(BLACK))
         y += line_h
 

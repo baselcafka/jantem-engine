@@ -236,7 +236,7 @@ def build(args):
         n_cap = capvideo.render_track(words_w, capdir, CAPW, CAPH, FPS, 0.0, win_end - win_start,
                                       palette=args.palette, bottom_ratio=0.20,
                                       blank_before=0.0 if args.no_motion else motion.HOOK_SECONDS,
-                                      translate=translator)
+                                      translate=translator, language=lang_code)
     n_mot = 0
     if not args.no_motion:
         with Timer("motion"):
@@ -271,7 +271,7 @@ def build(args):
             hook = (args.thumb_text or "").strip() or motion.hook_text(words_w, 0.0,
                                                                        win_end - win_start)
             thumb_path = thumb.make(frame, os.path.join(outdir, f"{args.name} - thumb.jpg"),
-                                    hook, args.workdir)
+                                    hook, args.workdir, language=lang_code)
         except Exception as exc:  # noqa: BLE001
             log(f"thumbnail failed: {exc}")
 

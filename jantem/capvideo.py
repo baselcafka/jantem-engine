@@ -24,7 +24,28 @@ PALETTES = {
 MAX_WORDS_PER_CARD = 3
 
 
-def _font(size):
+LATIN_TTF = "NotoSans-Bold.ttf"
+SYSTEM_LATIN = ("/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
+
+
+def _shape(language):
+    """Pillow's direction and language tag for a caption language."""
+    if language == "ar":
+        return "rtl", "ar"
+    return "ltr", (language or "en")
+
+
+def _font(size, language="ar"):
+    if language != "ar":
+        # Cyrillic, Latin and Greek need a font that actually has the glyphs:
+        # the Arabic face draws them as empty boxes
+        for path in [os.path.join(FONTS_DIR, LATIN_TTF)] + list(SYSTEM_LATIN):
+            if os.path.exists(path):
+                try:
+                    return ImageFont.truetype(path, size)
+                except OSError:
+                    continue
     for name in ("NotoNaskhArabic[wght].ttf", "NotoNaskhArabic-Bold.ttf", "ArefRuqaa-Bold.ttf"):
         p = os.path.join(FONTS_DIR, name)
         if os.path.exists(p):
@@ -80,13 +101,15 @@ def _ink(path):
         return -1.0
 
 
-def _layout(d, words, size, max_w, gap_ratio=0.30, stroke_ratio=0.09):
+def _layout(d, words, size, max_w, gap_ratio=0.30, stroke_ratio=0.09, language="ar"):
     """Shrink the type until the line fits, then split into two lines if needed."""
+    dr, dl = _shape(language)
+
     def measure(ws, sz):
-        f = _font(sz)
+        f = _font(sz, language)
         gap = sz * gap_ratio
         stroke = sz * stroke_ratio
-        w = sum(d.textlength(x["w"], font=f, direction="rtl", language="ar") for x in ws)
+        w = sum(d.textlength(x["w"], font=f, direction=dr, language=dl) for x in ws)
         w += gap * max(0, len(ws) - 1) + stroke * 2
         return w
 
@@ -103,13 +126,14 @@ def _layout(d, words, size, max_w, gap_ratio=0.30, stroke_ratio=0.09):
 
 
 def draw_card(width, height, card, active_idx, palette="brand", bottom_ratio=0.22,
-              scale=1.0):
+              scale=1.0, language="ar"):
+    dr, dl = _shape(language)
     pal = PALETTES.get(palette, PALETTES["brand"])
     img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     base = max(18, int(round(height * 0.058 * scale)))
     max_w = int(width * 0.86)
-    size, lines = _layout(d, card["words"], base, max_w)
+    size, lines = _layout(d, card["words"], base, max_w, language=language)
 
     en = (card.get("en") or "").strip()
     gap = size * 0.34
@@ -123,7 +147,7 @@ def draw_card(width, height, card, active_idx, palette="brand", bottom_ratio=0.2
 
     widest = 0
     for line in lines:
-        w = sum(d.textlength(x["w"], font=_font(size), direction="rtl", language="ar")
+        w = sum(d.textlength(x["w"], font=_font(size, language), direction=dr, language=dl)
                 for x in line) + gap * max(0, len(line) - 1)
         widest = max(widest, w)
     pad_x = int(size * 0.7)
@@ -134,24 +158,28 @@ def draw_card(width, height, card, active_idx, palette="brand", bottom_ratio=0.2
 
     idx = 0
     for line in lines:
-        total = sum(d.textlength(x["w"], font=_font(size), direction="rtl", language="ar")
+        total = sum(d.textlength(x["w"], font=_font(size, language), direction=dr, language=dl)
                     for x in line) + gap * max(0, len(line) - 1)
-        x = width / 2 + total / 2
+        # Arabic reads right to left; every other language reads left to right,
+        # and the words have to be laid out in the direction they are read
+        rtl = dr == "rtl"
+        x = width / 2 + total / 2 if rtl else width / 2 - total / 2
         for w in line:
             txt = w["w"]
             active = idx == active_idx
-            fnt = _font(int(size * 1.05)) if active else _font(size)
-            ww = d.textlength(txt, font=fnt, direction="rtl", language="ar")
+            fnt = _font(int(size * 1.05), language) if active else _font(size, language)
+            ww = d.textlength(txt, font=fnt, direction=dr, language=dl)
             col = _rgb(pal["active"] if active else pal["text"])
-            d.text((x - ww / 2, top + int(size * 1.02)),
-                   txt, font=fnt, fill=col, anchor="ms", direction="rtl", language="ar",
+            cx = (x - ww / 2) if rtl else (x + ww / 2)
+            d.text((cx, top + int(size * 1.02)),
+                   txt, font=fnt, fill=col, anchor="ms", direction=dr, language=dl,
                    stroke_width=stroke, stroke_fill=_rgb(pal["outline"]))
-            x -= ww + gap
+            x += -(ww + gap) if rtl else (ww + gap)
             idx += 1
         top += line_h
     if en:
         d.text((width / 2, bottom - int(en_size * 0.35)), en,
-               font=_font(en_size), fill=_rgb(pal["text"]) + (215,), anchor="ms",
+               font=_font(en_size, "en"), fill=_rgb(pal["text"]) + (215,), anchor="ms",
                direction="ltr", language="en",
                stroke_width=max(1, int(en_size * 0.06)), stroke_fill=_rgb(pal["outline"]))
     return img
@@ -159,7 +187,7 @@ def draw_card(width, height, card, active_idx, palette="brand", bottom_ratio=0.2
 
 def render_track(words, outdir, width, height, fps, start, end, palette="brand",
                  bottom_ratio=0.22, style="clean", max_frames=4000, blank_before=0.0,
-                 translate=None):
+                 translate=None, language="ar"):
     """Write cap_%05d.png for every frame of [start, end). Returns the count."""
     os.makedirs(outdir, exist_ok=True)
     total = int(round((end - start) * fps))
@@ -216,7 +244,7 @@ def render_track(words, outdir, width, height, fps, start, end, palette="brand",
             if state not in cache:
                 card = cards[state[0]]
                 img = draw_card(width, height, card, state[1], palette=palette,
-                                bottom_ratio=bottom_ratio)
+                                bottom_ratio=bottom_ratio, language=language)
                 pth = os.path.join(outdir, "_state_%d_%d.png" % state)
                 img.save(pth)
                 cache[state] = pth
