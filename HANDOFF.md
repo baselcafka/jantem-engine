@@ -131,6 +131,10 @@ trusting the log:
   scaled the caption track into the shorter frame and the bar was cut off, and
   the option itself was dead for hours because it was added to the unused
   argument list in job.py. Add short-mode options to `common`.
+- Length can overshoot: `max_seconds` picks the window, but the cut plan then
+  extends to the end of the sentence, so a 10 s request can come out at 11.5 s.
+  That is intentional (it keeps the sentence whole), worth knowing before
+  calling it a bug.
   Known limit: when the person fills the frame the card is only visible at its
   corners and border, which is expected.
 - One-line command box on the page: an Arabic or English sentence ("موسيقى

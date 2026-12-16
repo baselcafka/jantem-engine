@@ -26,8 +26,10 @@ Source list: https://editfast.shop/en/ (read 2026-12-15).
 ## Missing, with the free route identified
 
 - Split screen (real grid of clips): ffmpeg `xstack`/`hstack`.
-- Beat-synced flash (music-driven): needs a beat detector (librosa or aubio).
-  A flash on every cut is LIVE now (`flash: true`).
+- Beat-synced flash: deliberately not built. The music bed is a quiet pad with a
+  pulse every 0.5 s, so "on the beat" would mean a flash twice a second, which
+  looks like a strobe on a talking-head short. A flash on every cut is live
+  (`flash: true`) and is the honest version of the same idea for this content.
 - Wave / ripple / shock: ffmpeg `displace` with a generated displacement map.
 - Pixel: LIVE as a mosaic background (`bg=pixel`), person kept sharp.
 - Text stretch / 3D shapes / animated titles: render text per frame with Pillow
