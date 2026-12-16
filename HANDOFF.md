@@ -265,13 +265,14 @@ What still blocks it:
    Suggested next step: let the user name the cutaway subject (a text field or a
    word in the command box, e.g. "b-roll: مسجد"), and fall back to the
    transcript keyword only when the user gives none.
-2. The cutaway covers the captions for those 2 s. The overlay is applied after
-   the caption layer in the filter chain, so the caption disappears. Move the
-   b-roll overlay before the caption overlay.
+2. FIXED on `dev` `8c4935b4`: the cutaway is now drawn before the caption
+   layer, so the caption stays readable over the photo. Proven by reading the
+   frame at 6.3 s of the render after that commit.
 3. There is no page toggle yet; `broll` is an option in the file description only.
 
-Do not promote to `main` until 1 and 2 are fixed and a frame shows a cutaway that
-matches what is being said.
+Do not promote to `main` until 1 is fixed and a frame shows a cutaway that matches
+what is being said. The overlay, the search, the credit and the layer order are
+done; the open question is only whether the photo belongs to the sentence.
 
 ## Traps hit today (do not rediscover these)
 
