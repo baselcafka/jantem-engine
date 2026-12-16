@@ -15,7 +15,7 @@ import sys
 from . import drive as drivelib
 from . import job as joblib
 from .util import log
-from .watch import pending, run_inprocess
+from .watch import dispatch, pending, run_inprocess
 
 
 def main():
@@ -40,6 +40,12 @@ def main():
         d.set_app_properties(fid, {"jantem_state": "queued"})
     except Exception as exc:  # noqa: BLE001
         log(f"poll: could not mark queued: {exc}")
+    # prefer a worker run: it gets its own machine and its own timeout, and the
+    # in-process path is the one that has hung before
+    if dispatch(fid):
+        log("poll: dispatched a worker")
+        return 0
+    log("poll: dispatch failed, falling back to an in-process run")
     try:
         opts = joblib.read_options(f)
     except Exception:  # noqa: BLE001
