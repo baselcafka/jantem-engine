@@ -242,7 +242,8 @@ def build(args):
         with Timer("motion"):
             n_mot = motion.render_track(words_w, motdir, CAPW, CAPH, FPS, 0.0,
                                         win_end - win_start, palette=args.palette,
-                                        hook=(args.thumb_text or "").strip() or None)
+                                        hook=(args.thumb_text or "").strip() or None,
+                                        language=lang_code)
 
     music_path = None
     if getattr(args, "music", False):
