@@ -156,12 +156,21 @@ def build(args):
             # a two-word phrase beats a single word for search relevance
             keyword = " ".join(toks[max(0, mid - 1):mid + 1]) if toks else ""
             log(f"broll keyword: {keyword!r}")
+            # the stock index is English: a non-English keyword finds nothing,
+            # so translate it first with the same free offline model the
+            # captions use, and never fall back to an unrelated stock photo
+            if keyword and not keyword.isascii():
+                try:
+                    from . import translate as trlib
+                    en = trlib.translate_lines([keyword])[0].strip()
+                    if en:
+                        log(f"broll keyword (en): {en!r}")
+                        keyword = en
+                except Exception as exc:  # noqa: BLE001
+                    log(f"broll: keyword translation unavailable: {exc}")
             got = None
-            if keyword:
+            if keyword and keyword.isascii():
                 got = brlib.fetch(keyword, os.path.join(args.workdir, "broll"),
-                                  deadline=deadline)
-            if not got and time.time() < deadline:
-                got = brlib.fetch("nature", os.path.join(args.workdir, "broll"),
                                   deadline=deadline)
             if got:
                 broll_img, broll_credit = got
@@ -230,6 +239,7 @@ def build(args):
         "cuts": {"total": len(plan["cuts"]), "removed": plan["removed"],
                  "fillers": plan.get("filler_cuts", 0), "segments": len(keeps)},
         "captions": n_cap, "motion_frames": n_mot,
+        "broll": {"credit": broll_credit or None},
         "thumbnail": thumb_path,
         "asr_ok": bool(words),
         "elapsed": round(time.time() - args.t0, 1),
