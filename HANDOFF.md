@@ -196,6 +196,28 @@ Safety rails added since:
 Still worth doing: delete the in-process fallback entirely, so a dispatch failure
 can never become a silent hang.
 
+
+### The queue could deadlock itself (fixed 02:50)
+
+Three separate things, all needed:
+
+1. Head-of-line blocking: a file that could not be started stayed at the front of
+   the queue and was handed to a worker every poll; each hand-off cancelled the
+   previous queued run, so nothing ever started. Files now carry `jantem_n`
+   (attempts) and are skipped after `MAX_TRIES` (3), and a `jantem_q` stamp stops
+   a queued file being re-handed for 15 minutes. Clean up a stuck inbox by
+   marking the file's `jantem_state` as `done` or `error`.
+2. The in-process fallback is gone: a job that cannot be dispatched fails loudly
+   with `state: error` and a reason.
+3. The concurrency group itself can deadlock (a phantom queued run holds it and
+   new runs sit pending with no job attached). Renaming the group
+   (`jantem-process` -> `jantem-process-2`) cleared it instantly. If runs sit
+   pending with no jobs, rename the group again.
+
+Proof: an upload at 00:51:12 was picked up by the watcher with no manual action,
+a worker run started 19 s later, finished green, and the status went to done with
+a real short, 90 captions and a thumbnail.
+
 ## Traps hit today (do not rediscover these)
 
 1. **Drive `appProperties` is capped at 124 bytes** (key + value). Options go in
