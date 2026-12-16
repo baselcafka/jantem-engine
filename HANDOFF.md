@@ -237,27 +237,42 @@ a worker run started 19 s later, finished green, and the status went to done wit
 a real short, 90 captions and a thumbnail.
 
 
-### B-roll: works on `dev`, two problems before it can go live
+### B-roll: renders correctly on `dev`, not live yet (relevance is the open problem)
 
-The overlay now renders: a still from Openverse appears full-frame for 2 s over
-the first cut (proven by reading the frame at 5.6 s of a two-segment render,
-where the photo fills the frame). `jantem/broll.py` searches Openverse without a
-key, downloads a commercial-licence image for a keyword from the transcript and
-returns the credit.
+State at 05:20 on 16 Dec (dev `27333776c`, `jantem/short.py` + `jantem/broll.py`):
 
-Two reasons it is not live yet:
+- The overlay works. A still appears full-frame for 2 s at the first cut, with a
+  blurred fill behind it instead of black bars. Proven by reading the frame at
+  6.3 s of a two-segment render (`br6_63.png`, kept out of the repo).
+- The search works end to end. `jantem/broll.py` queries Openverse (free, no key)
+  and returns a commercial-licence image plus its credit. The credit is now in
+  the job report as `broll.credit`, and the summary JSON carries it.
+- Non-English speech is handled: the keyword is translated to English with the
+  same free offline model the captions use (`jantem/translate.py`), because the
+  stock index only matches English. There is deliberately no fallback to an
+  unrelated stock photo: if the search finds nothing, the cutaway is skipped and
+  the log says so.
+- Watch the clock: the first use of the translator downloads a model, so the
+  search budget (`deadline = time.time() + 45`) starts *after* the translation.
+  Starting it earlier made the search time out and skip every cutaway.
 
-1. Relevance is poor. The keyword is taken from the middle of the transcript
-   ("تقوى") and the first commercial hit was a group photo with no relation to
-   the words. Keyword search alone will not give a cutaway that makes sense.
-2. The still is letterboxed with black bars instead of filling the frame, so the
-   scale/crop in the overlay is not doing what it says.
+What still blocks it:
 
-Also: `broll_credit` is captured but never stored. Write it next to the output
-before shipping.
+1. Relevance is a coin flip. A two-word phrase from dialect Arabic speech
+   translates to a sentence fragment ("And his masters are stronger.") and the
+   first hit was a parade float, unrelated to what was said. Nothing free in the
+   pipeline understands what the speaker is talking about.
+   Suggested next step: let the user name the cutaway subject (a text field or a
+   word in the command box, e.g. "b-roll: مسجد"), and fall back to the
+   transcript keyword only when the user gives none.
+2. The cutaway covers the captions for those 2 s. The overlay is applied after
+   the caption layer in the filter chain, so the caption disappears. Move the
+   b-roll overlay before the caption overlay.
+3. There is no page toggle yet; `broll` is an option in the file description only.
 
-Do not promote until 1 and 2 are fixed and a frame shows a relevant image
-filling the frame.
+Do not promote to `main` until 1 and 2 are fixed and a frame shows a cutaway that
+matches what is being said.
+
 ## Traps hit today (do not rediscover these)
 
 1. **Drive `appProperties` is capped at 124 bytes** (key + value). Options go in
