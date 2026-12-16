@@ -387,10 +387,9 @@ def main():
                 tag = "" if parts == 1 else f" p{i + 1}"
                 sargv = list(common) + ["--name", stem + tag]
                 if parts > 1:
-                    start_at = i * span
-                    if start_at + 5 > total:
-                        break
-                    sargv += ["--window-start", f"{start_at:.2f}"]
+                    # the window comes from where the talking is, not from a
+                    # fixed offset: a quiet opening must not become a silent short
+                    sargv += ["--part-index", str(i), "--part-count", str(parts)]
                 log(f"part {i + 1}/{parts}: {stem + tag}")
                 code = shortpipe.main(sargv)
                 if code != 0:

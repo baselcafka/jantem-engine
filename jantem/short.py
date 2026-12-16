@@ -41,6 +41,42 @@ def pick_window(words, duration, max_seconds):
     return start, min(end, duration)
 
 
+def pick_windows(words, duration, max_seconds, count):
+    """One window per short, chosen by where the talking actually is.
+
+    Fixed offsets hand him the first thirty seconds of the video whether or not
+    anything happens there; on a clip with a quiet opening that is a silent
+    short. So the windows are picked in order of how many words they contain,
+    and no two of them overlap.
+    """
+    count = max(1, int(count))
+    if duration <= max_seconds:
+        return [(0.0, duration)]
+    taken = []
+    step = 2.0
+    for _ in range(count):
+        best, best_score = None, -1.0
+        t = 0.0
+        while t + max_seconds <= duration + 0.01:
+            end = min(t + max_seconds, duration)
+            if not any(t < e and end > s for s, e in taken):
+                n = sum(1 for w in words if t <= w["s"] < end)
+                if n > best_score:
+                    best_score, best = n, (t, end)
+            t += step
+        if best is None:
+            break
+        start, end = best
+        for w in words:
+            if w["s"] <= start < w["e"]:
+                start = max(0.0, w["s"] - 0.25)
+                break
+        taken.append((start, min(end, duration)))
+    if not taken:
+        return [(0.0, min(max_seconds, duration))]
+    return sorted(taken)
+
+
 def emphasis_windows(words, keeps, win_start, win_end, limit=3):
     """Where to punch in: keyword and number words, mapped to edited time."""
     picked = []
@@ -125,7 +161,11 @@ def build(args):
             log(f"transcript cache write failed: {exc}")
     log(f"transcript {len(words)} words lang={tinfo.get('language')}")
 
-    if getattr(args, "window_start", -1) >= 0:
+    if getattr(args, "part_count", 1) > 1 and getattr(args, "part_index", -1) >= 0:
+        wins = pick_windows(words, duration, args.max_seconds, args.part_count)
+        idx = min(args.part_index, len(wins) - 1)
+        win_start, win_end = wins[idx]
+    elif getattr(args, "window_start", -1) >= 0:
         win_start = float(args.window_start)
         win_end = min(win_start + args.max_seconds, duration)
     else:
@@ -428,6 +468,9 @@ def main(argv=None):
     ap.add_argument("--whisper", default=os.environ.get("JANTEM_WHISPER", "small"))
     ap.add_argument("--max-seconds", type=float, default=90.0)
     ap.add_argument("--window-start", type=float, default=-1.0)
+    ap.add_argument("--part-index", type=int, default=-1,
+                    help="which short of a split: its window comes from speech density")
+    ap.add_argument("--part-count", type=int, default=1)
     ap.add_argument("--translate", action="store_true")
     ap.add_argument("--music", action="store_true")
     ap.add_argument("--flash", action="store_true")
