@@ -14,6 +14,8 @@ from . import audio, asr, capvideo, cut, motion, thumb
 from .util import log, probe, run, Timer
 
 W, H, FPS = 1080, 1920, 30
+CAPW, CAPH = 1080, 1920   # the caption and motion tracks are designed at this size
+OUTW, OUTH = CAPW, CAPH   # final canvas (the format option changes this)
 KEY_WORDS = ("أهم", "مهم", "خطأ", "غلط", "سر", "السر", "أكبر", "أصغر", "أول", "تاني",
              "فلوس", "جنيه", "دولار", "بالمية", "%")
 
@@ -74,8 +76,25 @@ def zoom_expr(windows):
     return f"1+0.085*min(1,{shape})"
 
 
+def _target_size(fmt, info):
+    """Output canvas for the requested format."""
+    if fmt == "square":
+        return 1080, 1080
+    if fmt == "original":
+        w = int(info.get("width") or 1080)
+        h = int(info.get("height") or 1920)
+        scale = min(1.0, 1080.0 / max(1, min(w, h)))
+        w, h = int(round(w * scale)), int(round(h * scale))
+        return max(2, w - w % 2), max(2, h - h % 2)
+    return 1080, 1920
+
+
 def build(args):
-    info = probe(args.input)
+    global OUTW, OUTH
+    _info = probe(args.input)
+    OUTW, OUTH = _target_size(getattr(args, "format", "vertical"), _info)
+    log(f"format: {getattr(args, 'format', 'vertical')} -> {OUTW}x{OUTH}")
+    info = _info
     duration = info["duration"]
     log(f"source {info}")
     os.makedirs(args.workdir, exist_ok=True)
@@ -133,14 +152,14 @@ def build(args):
                 translator = trlib.translate_lines
             except Exception as exc:  # noqa: BLE001
                 log(f"translation unavailable: {exc}")
-        n_cap = capvideo.render_track(words_w, capdir, W, H, FPS, 0.0, win_end - win_start,
+        n_cap = capvideo.render_track(words_w, capdir, CAPW, CAPH, FPS, 0.0, win_end - win_start,
                                       palette=args.palette, bottom_ratio=0.20,
                                       blank_before=0.0 if args.no_motion else motion.HOOK_SECONDS,
                                       translate=translator)
     n_mot = 0
     if not args.no_motion:
         with Timer("motion"):
-            n_mot = motion.render_track(words_w, motdir, W, H, FPS, 0.0,
+            n_mot = motion.render_track(words_w, motdir, CAPW, CAPH, FPS, 0.0,
                                         win_end - win_start, palette=args.palette,
                                         hook=(args.thumb_text or "").strip() or None)
 
@@ -180,7 +199,7 @@ def build(args):
                    "height": info["height"], "size": info["size"]},
         "window": [round(win_start, 1), round(win_end, 1)],
         "output": {"path": out, "size": os.path.getsize(out),
-                   "duration": round(probe(out)["duration"], 1), "frame": [W, H]},
+                   "duration": round(probe(out)["duration"], 1), "frame": [OUTW, OUTH]},
         "cuts": {"total": len(plan["cuts"]), "removed": plan["removed"],
                  "fillers": plan.get("filler_cuts", 0), "segments": len(keeps)},
         "captions": n_cap, "motion_frames": n_mot,
@@ -231,7 +250,17 @@ def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, 
         parts.append(f"{label}drawbox=x=0:y=0:w={W}:h={H}:color=white@0.85:t=fill:"
                      f"enable='{expr}'[flash]")
         label = "[flash]"
-    parts.append(f"{label}null[vout]")
+    if (OUTW, OUTH) != (W, H):
+        # fit the designed frame inside the requested canvas, with a blurred
+        # fill behind it, so nothing is cropped or squashed
+        parts.append(f"{label}split[bg][fg]")
+        parts.append(f"[bg]scale={OUTW}:{OUTH}:force_original_aspect_ratio=increase,"
+                     f"crop={OUTW}:{OUTH},gblur=sigma=28[bgb]")
+        parts.append(f"[fg]scale={OUTW}:{OUTH}:force_original_aspect_ratio=decrease[fgs]")
+        parts.append(f"[bgb][fgs]overlay=(W-w)/2:(H-h)/2[fit]")
+        parts.append("[fit]null[vout]")
+    else:
+        parts.append(f"{label}null[vout]")
     if music:
         midx = 2 + (1 if n_cap else 0) + (1 if n_mot else 0)
         parts.append("[ca]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,"
@@ -282,6 +311,8 @@ def main(argv=None):
     ap.add_argument("--translate", action="store_true")
     ap.add_argument("--music", action="store_true")
     ap.add_argument("--flash", action="store_true")
+    ap.add_argument("--format", default="vertical",
+                    choices=["vertical", "square", "original"])
     ap.add_argument("--music-level", type=float, default=0.34)
     ap.add_argument("--palette", default="brand")
     ap.add_argument("--audio-strength", default="normal",
