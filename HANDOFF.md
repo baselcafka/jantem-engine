@@ -64,7 +64,9 @@ The live page and engine `main` are in use. Do not test there.
 Options the engine honours today (all optional):
 `mode` (short), `max_seconds`, `parts`, `asr` (tiny/base/small/medium/large-v3),
 `fillers`, `clean`, `audio_strength`, `palette`, `motion`, `thumb_text`,
-`bg` (blur/dark/ink/sand), `reframe`, `speed` (0.5–2.0), `stabilise`.
+`bg` (blur/dark/ink/sand), `reframe`, `speed` (0.5–2.0), `stabilise`,
+`music`, `translate`, `flash`, `popout`, `ramp`, `format` (vertical/square/
+original), `broll` + `broll_q` (the subject the user types), `sfx`.
 
 ## What is proven, and how
 
@@ -237,27 +239,51 @@ a worker run started 19 s later, finished green, and the status went to done wit
 a real short, 90 captions and a thumbnail.
 
 
-### B-roll: works on `dev`, two problems before it can go live
+### B-roll and sound effects: live on `main` (16 Dec, ~06:40)
 
-The overlay now renders: a still from Openverse appears full-frame for 2 s over
-the first cut (proven by reading the frame at 5.6 s of a two-segment render,
-where the photo fills the frame). `jantem/broll.py` searches Openverse without a
-key, downloads a commercial-licence image for a keyword from the transcript and
-returns the credit.
+**B-roll.** `broll: true` plus `broll_q`, the subject the user typed. The
+subject is translated to English when it is not English (the index only matches
+English) and searched on Openverse without a key; one commercial-licence photo
+fills the frame for 2 s over the first cut, with a blurred fill instead of black
+bars, and it is drawn *before* the caption layer so the caption stays readable
+on top of it. Without `broll_q` the pipeline falls back to a two-word phrase
+from the transcript, which is the coin flip this feature was stuck on: relevance
+is the user's job now, not the pipeline's.
 
-Two reasons it is not live yet:
+Proof (run 49709137089, `c0b3537`): the user typed القاهرة, the log shows the
+subject used, the free translator produced "Cairo", and the frame at 19.5 s of
+the render is a Cairo courtyard under the caption bar with the active word in
+gold. The cutaway ran 18.58-20.58 s, exactly the first cut of the plan.
 
-1. Relevance is poor. The keyword is taken from the middle of the transcript
-   ("تقوى") and the first commercial hit was a group photo with no relation to
-   the words. Keyword search alone will not give a cutaway that makes sense.
-2. The still is letterboxed with black bars instead of filling the frame, so the
-   scale/crop in the overlay is not doing what it says.
+**Sound effects.** `sfx: true` places a whoosh on each cut: Openverse
+`/v1/audio/` (keyless), one effect per cut, never closer than 1.2 s, at most
+eight, mixed in *after* the speech is loudnorm'd so the effect keeps its punch.
+`jantem/sfx.py` writes one prepared wav, so the ffmpeg input list only grows by
+one entry.
 
-Also: `broll_credit` is captured but never stored. Write it next to the output
-before shipping.
+Proof: A/B on identical trims of a clip with a silent gap (local render, same
+`keeps` both ways). Without sfx, 5.05-5.35 s is pure silence; with sfx the
+whoosh sits exactly at the 5.22 s cut (rms 0.0576 at 5.25 s, centroid 539 Hz
+rising to 1220 Hz by 5.35 s) and every other 50 ms window is within 0.0003 of
+the baseline. The Actions run on the same clip reported `placed: 1` with the
+credit recorded.
 
-Do not promote until 1 and 2 are fixed and a frame shows a relevant image
-filling the frame.
+**Credit.** The photo credit is in the job report (`broll.credit`), in the status
+entry the page reads, and on the finished Drive file's description. Never burned
+into the frame.
+
+**Traps found here.**
+
+- `pick_window` can land on a stretch with no silence at all, so a sound-effect
+test on a random clip can honestly report `placed: 0`. Use a clip with a silent
+gap (gappy.mp4) when testing sfx.
+- The ffmpeg input index for b-roll/music/sfx used to be computed inline in three
+places. It is now one running `next_input` in `render_short`; add a new audio or
+image input there and in the `cmd` list, or the mix reads the wrong stream.
+- `process.yml` takes optional `options` and `status_name` inputs for testing.
+  A run with `status_name` other than `jantem-status.json` writes its status to
+  that Drive file and **never** touches the status branch the live page falls
+  back to, so a dev test cannot show up in his app. Use it for every dev run.
 ## Traps hit today (do not rediscover these)
 
 1. **Drive `appProperties` is capped at 124 bytes** (key + value). Options go in
