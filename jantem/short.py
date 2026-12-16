@@ -144,6 +144,20 @@ def build(args):
 
     capdir = os.path.join(args.workdir, "caps")
     motdir = os.path.join(args.workdir, "mot")
+    broll_img = None
+    broll_credit = ""
+    if getattr(args, "broll", False):
+        try:
+            from . import broll as brlib
+            words_for_kw = [w["w"] for w in words_w if len(w["w"]) > 3]
+            keyword = words_for_kw[len(words_for_kw) // 2] if words_for_kw else ""
+            if keyword:
+                got = brlib.fetch(keyword, os.path.join(args.workdir, "broll"))
+                if got:
+                    broll_img, broll_credit = got
+        except Exception as exc:  # noqa: BLE001
+            log(f"broll skipped: {exc}")
+
     with Timer("captions"):
         translator = None
         if getattr(args, "translate", False):
@@ -177,6 +191,7 @@ def build(args):
     out = os.path.join(outdir, f"{args.name} - short.mp4")
     with Timer("render"):
         render_short(args.input, wav, out, keeps, capdir, motdir, n_cap, n_mot,
+                     broll=broll_img,
                      flash=bool(getattr(args, "flash", False)),
                      music=music_path, music_level=float(getattr(args, "music_level", 0.22)),
                      zoom=zoom_expr(emphasis_windows(words_w, keeps, 0.0,
@@ -214,7 +229,7 @@ def build(args):
 
 
 def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, music=None,
-                 music_level=0.34, flash=False):
+                 music_level=0.34, flash=False, broll=None):
     """One ffmpeg pass: trim/concat, vertical crop, zoom, caption and motion tracks."""
     work = os.path.dirname(out)
     parts, vlabels, alabels = [], [], []
@@ -250,6 +265,14 @@ def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, 
         parts.append(f"{label}drawbox=x=0:y=0:w={W}:h={H}:color=white@0.85:t=fill:"
                      f"enable='{expr}'[flash]")
         label = "[flash]"
+    if broll and len(keeps) > 1:
+        cut_at = max(0.6, keeps[0][1] - keeps[0][0])
+        idx = 2 + (1 if n_cap else 0) + (1 if n_mot else 0)
+        parts.append(f"[{idx}:v]scale={W}:{H}:force_original_aspect_ratio=increase,"
+                     f"crop={W}:{H},setsar=1[br]")
+        parts.append(f"{label}[br]overlay=0:0:enable='between(t,{cut_at:.2f},{cut_at + 2.0:.2f})'"
+                     f"[withbroll]")
+        label = "[withbroll]"
     if (OUTW, OUTH) != (W, H):
         # fit the designed frame inside the requested canvas, with a blurred
         # fill behind it, so nothing is cropped or squashed
@@ -262,7 +285,7 @@ def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, 
     else:
         parts.append(f"{label}null[vout]")
     if music:
-        midx = 2 + (1 if n_cap else 0) + (1 if n_mot else 0)
+        midx = 2 + (1 if n_cap else 0) + (1 if n_mot else 0) + (1 if broll else 0)
         parts.append("[ca]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,"
                      "aformat=sample_fmts=fltp:channel_layouts=stereo[sp]")
         parts.append("[sp]asplit=2[spmix][spkey]")
@@ -289,6 +312,8 @@ def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, 
     if n_mot:
         cmd += ["-framerate", str(FPS), "-start_number", "0", "-i",
                 os.path.join(motdir, "mot_%05d.png")]
+    if broll:
+        cmd += ["-loop", "1", "-i", broll]
     if music:
         cmd += ["-stream_loop", "-1", "-i", music]
     cmd += ["-filter_complex_script", script, "-map", "[vout]", "-map", "[aout]",
@@ -311,6 +336,7 @@ def main(argv=None):
     ap.add_argument("--translate", action="store_true")
     ap.add_argument("--music", action="store_true")
     ap.add_argument("--flash", action="store_true")
+    ap.add_argument("--broll", action="store_true")
     ap.add_argument("--format", default="vertical",
                     choices=["vertical", "square", "original"])
     ap.add_argument("--music-level", type=float, default=0.34)

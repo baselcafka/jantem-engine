@@ -26,26 +26,33 @@ Source list: https://editfast.shop/en/ (read 2026-12-15).
 ## Missing, with the free route identified
 
 - Split screen (real grid of clips): ffmpeg `xstack`/`hstack`.
-- Beat-synced flash (music-driven): needs a beat detector (librosa or aubio).
-  A flash on every cut is LIVE now (`flash: true`).
+- Beat-synced flash: deliberately not built. The music bed is a quiet pad with a
+  pulse every 0.5 s, so "on the beat" would mean a flash twice a second, which
+  looks like a strobe on a talking-head short. A flash on every cut is live
+  (`flash: true`) and is the honest version of the same idea for this content.
 - Wave / ripple / shock: ffmpeg `displace` with a generated displacement map.
 - Pixel: LIVE as a mosaic background (`bg=pixel`), person kept sharp.
 - Text stretch / 3D shapes / animated titles: render text per frame with Pillow
   (the caption pipeline already draws Arabic correctly) and overlay.
 - Pop Out: LIVE (`popout: true`) with MediaPipe segmentation and a drawn card.
-- Output format (9:16 / 1:1 / original): NOT implemented. `job.py` passes
-  `--format` on the argument list that only the long-video path uses, and
-  `short.py` has no `--format` at all, so the option is silently ignored and
-  every short comes out 1080x1920. Proven by rendering with `format: square`
-  and reading the output: 1080x1920. A real 1:1 needs `W`/`H` in `short.py` to
-  follow the option, and the caption bar to follow the height.
+- Output format: LIVE. `format: vertical | square | original` sets the final
+  canvas; the designed 1080x1920 frame is fitted inside it with a blurred fill
+  behind, so captions are never cropped or squashed. Proven with `square`:
+  output is 1080x1080 and the caption bar is fully visible (frame read).
 
 - Face retouch: approximate skin smoothing with a bilateral filter
   (`ffmpeg -vf bilateral` or OpenCV), not a true retouch.
-- B-Roll library: free stock APIs (Pexels, Pixabay) fetched by keyword from the
-  transcript, overlaid on the cut points.
-- Sound effects library / automatic SFX: free sources (Pixabay sounds,
-  freesound API) placed on detected beats.
+- B-Roll library: no key needed. Openverse answers anonymously (checked
+  2026-12-15): `https://api.openverse.org/v1/images/?q=<words>&license_type=commercial&page_size=5`
+  returns CC images with `url`, `creator`, `license` and `foreign_landing_url`.
+  Limits are 100/min and 1000/day per anonymous client. Route: pull two or three
+  keywords from the transcript, fetch one image per keyword, Ken-Burns each for
+  2 s, overlay it on a cut point, and put the credit line in the description of
+  the output (not burned into the frame). Audio has the same API at
+  `/v1/audio/` for the sound-effect side.
+- Sound effects library / automatic SFX: Openverse `/v1/audio/` is the keyless
+  route; freesound and Pixabay both need a key. Place one effect per cut, not on
+  beats (see the beat-flash note above).
 - Speed ramp: LIVE (`ramp: true`), five slices, captions stay in sync.
 - Trip on a map: static OSM map tiles + ffmpeg overlay of a moving marker.
 - AI Studio Voice (TTS): Piper or Coqui TTS, both free and CPU-capable.
