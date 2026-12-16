@@ -15,7 +15,7 @@ from .util import log, probe
 
 APP_REPO = os.environ.get("APP_REPO", "baselcafka/jantem")
 STATUS_BRANCH = os.environ.get("STATUS_BRANCH", "status")
-STATUS_NAME = "jantem-status.json"
+STATUS_NAME = os.environ.get("JANTEM_STATUS_NAME", "jantem-status.json")
 HISTORY_MAX = 6
 
 
@@ -51,7 +51,10 @@ def push_status(payload):
     import urllib.request
     token = os.environ.get("STATUS_TOKEN")
     if not token:
-        log("no STATUS_TOKEN, status not published")
+        return False
+    if STATUS_NAME != "jantem-status.json":
+        # a test run under another status name must never touch the status the
+        # live page falls back to
         return False
     api = f"https://api.github.com/repos/{APP_REPO}/contents/status.json"
     body = json.dumps(payload, ensure_ascii=False, indent=1).encode()
@@ -259,6 +262,9 @@ def main():
                 common += ["--format", str(opts["format"])]
             if opts.get("broll") is True:
                 common.append("--broll")
+            broll_q = str(opts.get("broll_q") or "").strip()
+            if broll_q:
+                common += ["--broll-q", broll_q[:80]]
             if opts.get("motion") is False:
                 common.append("--no-motion")
             if opts.get("thumb_text"):
@@ -321,7 +327,8 @@ def main():
         entry = {"name": name, "file_id": file_id, "files": files,
                  "finished": int(time.time()), "elapsed": elapsed,
                  "cuts": report.get("cuts"), "captions": report.get("captions"),
-                 "frame": report.get("frame"), "options": report.get("options")}
+                 "frame": report.get("frame"), "options": report.get("options"),
+                 "broll": report.get("broll")}
         history = [entry] + [h for h in (base.get("history") or [])][:HISTORY_MAX - 1]
         st("done", "done", files=files, report=report, warning=warn,
            finished=int(time.time()), elapsed=elapsed, last=entry, history=history)

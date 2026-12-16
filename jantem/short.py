@@ -151,9 +151,17 @@ def build(args):
             from . import broll as brlib
             toks = [w["w"] for w in words_w if w["w"].strip()]
             mid = len(toks) // 2
-            # a two-word phrase beats a single word for search relevance
-            keyword = " ".join(toks[max(0, mid - 1):mid + 1]) if toks else ""
-            log(f"broll keyword: {keyword!r}")
+            # the subject the user typed wins: nothing free in the pipeline
+            # knows what the speaker is talking about, so a phrase taken from
+            # the transcript is only the fallback when no subject was given
+            named = (getattr(args, "broll_q", "") or "").strip()
+            if named:
+                keyword = named
+                log(f"broll subject from the user: {keyword!r}")
+            else:
+                # a two-word phrase beats a single word for search relevance
+                keyword = " ".join(toks[max(0, mid - 1):mid + 1]) if toks else ""
+                log(f"broll keyword (from the transcript): {keyword!r}")
             # the stock index is English: a non-English keyword finds nothing,
             # so translate it first with the same free offline model the
             # captions use, and never fall back to an unrelated stock photo
@@ -367,6 +375,8 @@ def main(argv=None):
     ap.add_argument("--music", action="store_true")
     ap.add_argument("--flash", action="store_true")
     ap.add_argument("--broll", action="store_true")
+    ap.add_argument("--broll-q", default="",
+                    help="the subject the user named for the cutaway image")
     ap.add_argument("--format", default="vertical",
                     choices=["vertical", "square", "original"])
     ap.add_argument("--music-level", type=float, default=0.34)
