@@ -153,7 +153,20 @@ def build(args):
             keyword = cands[len(cands) // 2] if cands else ""
             log(f"broll keyword: {keyword!r}")
             if keyword:
-                got = brlib.fetch(keyword, os.path.join(args.workdir, "broll"))
+                bdir = os.path.join(args.workdir, "broll")
+                got = brlib.fetch(keyword, bdir)
+                if not got:
+                    # Arabic keywords often have no commercial image; try the
+                    # English word, then a safe generic one
+                    try:
+                        from . import translate as trlib
+                        en = trlib.translate_lines([keyword])[0]
+                        log(f"broll: retrying in English: {en!r}")
+                        got = brlib.fetch(en, bdir)
+                    except Exception as exc:  # noqa: BLE001
+                        log(f"broll: english retry failed: {exc}")
+                if not got:
+                    got = brlib.fetch("nature", bdir)
                 if got:
                     broll_img, broll_credit = got
                 else:
