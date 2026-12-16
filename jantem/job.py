@@ -412,7 +412,8 @@ def main():
                  "finished": int(time.time()), "elapsed": elapsed,
                  "cuts": report.get("cuts"), "captions": report.get("captions"),
                  "frame": report.get("frame"), "options": report.get("options"),
-                 "broll": report.get("broll"), "sfx": report.get("sfx")}
+                 "broll": report.get("broll"), "sfx": report.get("sfx"),
+                 "language": report.get("language")}
         history = [entry] + [h for h in (base.get("history") or [])][:HISTORY_MAX - 1]
         st("done", "done", files=files, report=report, warning=warn,
            finished=int(time.time()), elapsed=elapsed, last=entry, history=history)

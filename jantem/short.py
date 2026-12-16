@@ -221,12 +221,18 @@ def build(args):
 
     with Timer("captions"):
         translator = None
+        lang_code = str(tinfo.get("language") or "ar")
         if getattr(args, "translate", False):
-            try:
-                from . import translate as trlib
-                translator = trlib.translate_lines
-            except Exception as exc:  # noqa: BLE001
-                log(f"translation unavailable: {exc}")
+            if lang_code != "ar":
+                # the English line is translated from Arabic; another source
+                # language would produce nonsense, so say so and skip it
+                log(f"translate: skipped, the transcript is {lang_code}, not Arabic")
+            else:
+                try:
+                    from . import translate as trlib
+                    translator = trlib.translate_lines
+                except Exception as exc:  # noqa: BLE001
+                    log(f"translation unavailable: {exc}")
         n_cap = capvideo.render_track(words_w, capdir, CAPW, CAPH, FPS, 0.0, win_end - win_start,
                                       palette=args.palette, bottom_ratio=0.20,
                                       blank_before=0.0 if args.no_motion else motion.HOOK_SECONDS,
@@ -283,6 +289,9 @@ def build(args):
         "sfx": {"credit": sfx_credit or None, "placed": sfx_placed},
         "thumbnail": thumb_path,
         "asr_ok": bool(words),
+        "language": {"code": lang_code,
+                     "probability": round(float(tinfo.get("language_probability") or 0.0), 2),
+                     "forced": bool(tinfo.get("forced"))},
         "elapsed": round(time.time() - args.t0, 1),
     }
     with open(os.path.join(outdir, "report.json"), "w", encoding="utf-8") as f:
