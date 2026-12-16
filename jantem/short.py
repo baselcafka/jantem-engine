@@ -290,6 +290,10 @@ def build(args):
         "sfx": {"credit": sfx_credit or None, "placed": sfx_placed},
         "thumbnail": thumb_path,
         "asr_ok": bool(words),
+        # how much of what whisper heard it was not sure about: a shaky
+        # transcript is worth saying out loud rather than passing off as fact
+        "dropped": int(tinfo.get("dropped") or 0),
+        "words": len(words),
         "language": {"code": lang_code,
                      "probability": round(float(tinfo.get("language_probability") or 0.0), 2),
                      "forced": bool(tinfo.get("forced"))},

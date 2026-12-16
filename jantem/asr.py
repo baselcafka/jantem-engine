@@ -74,25 +74,26 @@ def transcribe(wav, model_size="base", language=None, vad=None):
                 words = everything
             else:
                 log(f"transcript: dropped {dropped} unsure segments (music or noise)")
-        return words, info
+        return words, info, dropped
 
-    words, info = run(language)
+    words, info, dropped = run(language)
     picked = info.language or ARABIC
     prob = float(info.language_probability or 0.0)
     forced = False
     if language is None:
         if picked in ARABIC_FAMILY and picked != ARABIC:
-            words, info = run(ARABIC)
+            words, info, dropped = run(ARABIC)
             picked, prob, forced = ARABIC, float(info.language_probability or 0.0), True
             log(f"language: heard {info.language or '?'}, transcribing as Arabic")
         elif picked not in ARABIC_FAMILY and prob < MIN_CONFIDENCE:
             unsure = picked
-            words, info = run(ARABIC)
+            words, info, dropped = run(ARABIC)
             picked, prob, forced = ARABIC, float(info.language_probability or 0.0), True
             log(f"language: unsure between {unsure} ({prob:.2f}), falling back to Arabic")
     log(f"transcribed {len(words)} words, language={picked} p={prob:.2f}"
         f"{' (forced)' if forced else ''}")
-    return words, {"language": picked,
+    return words, {"dropped": dropped,
+                   "language": picked,
                    "language_probability": prob,
                    "forced": forced,
                    "duration": float(info.duration)}

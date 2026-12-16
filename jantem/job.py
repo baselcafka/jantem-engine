@@ -382,6 +382,7 @@ def main():
             stem = os.path.splitext(name)[0]
             span = float(opts.get("max_seconds", 90))
             produced = []
+            quiet_parts = []
             for i in range(parts):
                 tag = "" if parts == 1 else f" p{i + 1}"
                 sargv = list(common) + ["--name", stem + tag]
@@ -400,9 +401,19 @@ def main():
                     if os.path.exists(path):
                         produced.append((tag, path))
                         break
+                # a part whose window held no speech comes out with no captions:
+                # that has to reach him as a reason, not as a silent video
+                try:
+                    with open(os.path.join(workdir, "out", "report.json"),
+                              encoding="utf-8") as f:
+                        if int(json.load(f).get("captions") or 0) == 0:
+                            quiet_parts.append(tag.strip() or "1")
+                except Exception:  # noqa: BLE001
+                    pass
             if not produced:
                 raise RuntimeError("render produced no video file")
         else:
+            quiet_parts = []
             code = pipeline.main(argv)
         outdir = os.path.join(workdir, "out")
         with open(os.path.join(outdir, "report.json"), encoding="utf-8") as f:
@@ -452,13 +463,23 @@ def main():
                 log(f"proof stills failed: {exc}")
         d.set_app_properties(file_id, {"jantem_state": "done",
                                        "jantem_out": str((up or {}).get("id"))})
-        warn = None if report.get("asr_ok", True) else "no_transcript"
+        if quiet_parts:
+            warn = "no_captions"
+        elif not report.get("asr_ok", True):
+            warn = "no_transcript"
+        elif int(report.get("dropped") or 0) >= 5:
+            # whisper was unsure about whole stretches: the captions are still
+            # drawn, but he should know they are rough rather than trust them
+            warn = "shaky_transcript"
+        else:
+            warn = None
         elapsed = int(time.time()) - started
         entry = {"name": name, "file_id": file_id, "files": files,
                  "finished": int(time.time()), "elapsed": elapsed,
                  "cuts": report.get("cuts"), "captions": report.get("captions"),
                  "frame": report.get("frame"), "options": report.get("options"),
                  "broll": report.get("broll"), "sfx": report.get("sfx"),
+                 "quiet_parts": quiet_parts if opts.get("mode", "short") == "short" else [],
                  "language": report.get("language")}
         history = [entry] + [h for h in (base.get("history") or [])][:HISTORY_MAX - 1]
         st("done", "done", files=files, report=report, warning=warn,
