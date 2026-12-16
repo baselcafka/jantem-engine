@@ -35,7 +35,8 @@ def _marks(duration, is_short):
 
 
 def _grab(video, at, dest):
-    run(["ffmpeg", "-y", "-ss", f"{at:.2f}", "-i", video, "-frames:v", "1",
+    run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{at:.2f}", "-i", video,
+         "-frames:v", "1", "-update", "1",
          "-vf", f"scale='min({WIDTH},iw)':-2", "-q:v", "6", dest], quiet=True)
     try:
         return dest if os.path.getsize(dest) > 0 else None
