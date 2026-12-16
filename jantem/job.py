@@ -15,7 +15,7 @@ from . import short as shortpipe
 from . import util
 from .util import log, probe
 
-APP_REPO = os.environ.get("APP_REPO", "baselcafka/jantem")
+APP_REPO = os.environ.get("APP_REPO", "baselcafka/montage")
 STATUS_BRANCH = os.environ.get("STATUS_BRANCH", "status")
 STATUS_NAME = os.environ.get("JANTEM_STATUS_NAME", "jantem-status.json")
 HISTORY_MAX = 6
