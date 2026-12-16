@@ -147,17 +147,24 @@ def build(args):
     broll_img = None
     broll_credit = ""
     if getattr(args, "broll", False):
+        # bounded: a slow or empty stock search must never stall the render
+        deadline = time.time() + 40
         try:
             from . import broll as brlib
             cands = [w["w"] for w in words_w if len(w["w"]) > 3] or [w["w"] for w in words_w]
             keyword = cands[len(cands) // 2] if cands else ""
             log(f"broll keyword: {keyword!r}")
+            got = None
             if keyword:
-                got = brlib.fetch(keyword, os.path.join(args.workdir, "broll"))
-                if got:
-                    broll_img, broll_credit = got
-                else:
-                    log(f"broll: no usable image for {keyword!r}, skipping the cutaway")
+                got = brlib.fetch(keyword, os.path.join(args.workdir, "broll"),
+                                  deadline=deadline)
+            if not got and time.time() < deadline:
+                got = brlib.fetch("nature", os.path.join(args.workdir, "broll"),
+                                  deadline=deadline)
+            if got:
+                broll_img, broll_credit = got
+            else:
+                log("broll: no usable image, skipping the cutaway")
         except Exception as exc:  # noqa: BLE001
             log(f"broll skipped: {exc}")
 
@@ -317,7 +324,9 @@ def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, 
         cmd += ["-framerate", str(FPS), "-start_number", "0", "-i",
                 os.path.join(motdir, "mot_%05d.png")]
     if broll:
-        cmd += ["-loop", "1", "-i", broll]
+        # bound the still image: a looped input with no end can keep ffmpeg alive
+        total = sum(e - s for s, e in keeps)
+        cmd += ["-loop", "1", "-t", f"{max(1.0, total):.3f}", "-i", broll]
     if music:
         cmd += ["-stream_loop", "-1", "-i", music]
     cmd += ["-filter_complex_script", script, "-map", "[vout]", "-map", "[aout]",

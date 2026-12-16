@@ -19,7 +19,7 @@ def search(keyword, limit=5):
     q = urllib.parse.urlencode({"q": keyword, "license_type": "commercial",
                                 "page_size": limit})
     req = urllib.request.Request(API + "?" + q, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=15) as r:
+    with urllib.request.urlopen(req, timeout=10) as r:
         data = json.loads(r.read().decode("utf-8"))
     out = []
     for item in data.get("results", []):
@@ -32,7 +32,7 @@ def search(keyword, limit=5):
     return out
 
 
-def fetch(keyword, workdir, limit=5):
+def fetch(keyword, workdir, limit=5, deadline=None):
     """Download the first usable image for keyword. Returns (path, credit) or None."""
     os.makedirs(workdir, exist_ok=True)
     try:
@@ -40,11 +40,15 @@ def fetch(keyword, workdir, limit=5):
     except Exception as exc:  # noqa: BLE001
         log(f"broll: search failed for {keyword!r}: {exc}")
         return None
+    import time as _time
     for i, hit in enumerate(hits):
+        if deadline is not None and _time.time() > deadline:
+            log("broll: out of time, stopping the search")
+            return None
         path = os.path.join(workdir, f"broll_{i}.img")
         try:
             req = urllib.request.Request(hit["url"], headers={"User-Agent": UA})
-            with urllib.request.urlopen(req, timeout=20) as r, open(path, "wb") as f:
+            with urllib.request.urlopen(req, timeout=10) as r, open(path, "wb") as f:
                 f.write(r.read(6 << 20))
             if os.path.getsize(path) < 8000:
                 continue
