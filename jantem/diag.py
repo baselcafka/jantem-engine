@@ -51,7 +51,8 @@ def main():
         if not token:
             print(f"[diag] {label}: NOT SET")
             continue
-        print(f"[diag] {label}: set, length {len(token)}, prefix {token[:4]}")
+        # a public log must never carry part of a token, not even its prefix
+        print(f"[diag] {label}: set, length {len(token)}")
         code, headers, body = _get(f"/repos/{REPO}", token)
         print(f"[diag] {label} GET /repos -> {code}, scopes={headers.get('x-oauth-scopes')!r}")
         code, body = _dispatch_probe(token)

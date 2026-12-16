@@ -67,6 +67,5 @@ jobs:
           STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
           JANTEM_WHISPER: ${{ vars.JANTEM_WHISPER || 'small' }}
           JANTEM_RNNN: assets/sh.rnnn
-          JANTEM_OPTIONS: ${{ github.event.inputs.options || toJSON(github.event.client_payload.options) }}
           JANTEM_STATUS_NAME: ${{ github.event.inputs.status_name || 'jantem-status.json' }}
         run: python -m jantem.job

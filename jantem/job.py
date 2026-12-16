@@ -115,6 +115,33 @@ def push_status(payload):
     return False
 
 
+def event_options():
+    """Options carried by the event itself (a test override).
+
+    They ride in the event payload file, never in an env var: a step's env
+    block is printed in the Actions log and that log is public, so a value
+    there would publish whatever the user typed.
+    """
+    path = os.environ.get("GITHUB_EVENT_PATH")
+    if not path or not os.path.exists(path):
+        return {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            event = json.load(f)
+    except Exception:  # noqa: BLE001
+        return {}
+    raw = ((event.get("inputs") or {}).get("options")
+           or (event.get("client_payload") or {}).get("options"))
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str) and raw.strip().startswith("{"):
+        try:
+            return json.loads(raw)
+        except ValueError:
+            return {}
+    return {}
+
+
 def read_options(meta):
     """Options ride in the Drive file description as 'jantem:{...}'."""
     raw = (meta.get("description") or "").strip()
@@ -167,12 +194,7 @@ def main():
         st("processing", "download")
         d.download(file_id, src, progress=lambda n: log(f"downloaded {n >> 20} MB"))
         st("processing", "process")
-        opts = {}
-        try:
-            raw = os.environ.get("JANTEM_OPTIONS") or "{}"
-            opts = json.loads(raw) if raw.strip().startswith("{") else {}
-        except ValueError:
-            opts = {}
+        opts = event_options()
         if not opts:
             opts = read_options(meta)
         if opts.get("vad") is False:

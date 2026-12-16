@@ -80,7 +80,8 @@ def fetch(workdir, deadline=None):
                     continue
                 credit = (f"SFX: {hit['creator'] or 'unknown'} / {hit['license']}"
                           f" / {hit['page']}")
-                log(f"sfx: {term!r} -> {hit['url'][:80]} ({credit[:60]})")
+                # the credit belongs in the report, not in a public log
+                log(f"sfx: effect downloaded for {term!r}")
                 return wav, credit
             except Exception as exc:  # noqa: BLE001
                 log(f"sfx: download or decode failed: {exc}")

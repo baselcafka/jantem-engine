@@ -11,7 +11,7 @@ import os
 import time
 
 from . import audio, asr, capvideo, cut, motion, thumb
-from .util import log, probe, run, Timer
+from .util import log, probe, private, run, Timer
 
 W, H, FPS = 1080, 1920, 30
 CAPW, CAPH = 1080, 1920   # the caption and motion tracks are designed at this size
