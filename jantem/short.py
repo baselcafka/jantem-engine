@@ -324,7 +324,9 @@ def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, 
         cmd += ["-framerate", str(FPS), "-start_number", "0", "-i",
                 os.path.join(motdir, "mot_%05d.png")]
     if broll:
-        cmd += ["-loop", "1", "-i", broll]
+        # bound the still image: a looped input with no end can keep ffmpeg alive
+        total = sum(e - s for s, e in keeps)
+        cmd += ["-loop", "1", "-t", f"{max(1.0, total):.3f}", "-i", broll]
     if music:
         cmd += ["-stream_loop", "-1", "-i", music]
     cmd += ["-filter_complex_script", script, "-map", "[vout]", "-map", "[aout]",
