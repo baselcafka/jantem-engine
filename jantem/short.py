@@ -149,8 +149,9 @@ def build(args):
     if getattr(args, "broll", False):
         try:
             from . import broll as brlib
-            words_for_kw = [w["w"] for w in words_w if len(w["w"]) > 3]
-            keyword = words_for_kw[len(words_for_kw) // 2] if words_for_kw else ""
+            cands = [w["w"] for w in words_w if len(w["w"]) > 3] or [w["w"] for w in words_w]
+            keyword = cands[len(cands) // 2] if cands else ""
+            log(f"broll keyword: {keyword!r}")
             if keyword:
                 got = brlib.fetch(keyword, os.path.join(args.workdir, "broll"))
                 if got:
