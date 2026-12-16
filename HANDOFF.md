@@ -160,26 +160,41 @@ Still to do: a heartbeat log line on every poll, so a silent stall can never
 hide again.
 
 
-### State at 02:00 — uploads start but do not finish
+### Watcher: fixed twice, now working
 
-- The `NameError` fix works: the watcher now picks a waiting upload up and marks
-  it `queued`, and the status file moves to `processing`.
-- `dispatch()` to `process.yml` still fails, so the watcher runs the job inside
-  its own process, and those in-process jobs never finish: a 2-second clip sat
-  in `processing` for six minutes, while the same work as a worker takes about
-  two. The rnnoise model path was missing from both workflows and has been added
-  (f250e910e6); it was not the whole cause.
-- So right now an upload starts and then hangs. Manual dispatch of
-  `process.yml` on `main` still works and is the reliable path.
+Two bugs of the same kind stopped the loop, both in `jantem/watch.py`, both a
+name that no longer existed, both swallowed by a broad `except`:
 
-Next steps, in order:
-1. Find the real dispatch error. The log only becomes readable after a run
-   ends, so run a tiny one-off job that calls `dispatch()` once and prints the
-   HTTP status, or check what `STATUS_TOKEN` actually is (fine-grained PAT?
-   expired?).
-2. Put a hard timeout around the in-process job so it can never hang silently.
-3. Until 1 is fixed, keep the manual path in mind: `process.yml` dispatch with
-   the file id.
+1. `STALE_QUEUE_SECONDS` was undefined, so every inbox check raised, the loop
+   slept, and the watcher looked alive while dispatching nothing (c5cbaeebc3).
+2. `PROCESS_WORKFLOW` was undefined, so every dispatch attempt raised, and the
+   watcher fell back to running the job inside itself, where those jobs hang
+   (626c7bbbb3).
+
+Both are defined again. A one-off diagnostic (`jantem/diag.py`, workflow
+`diag.yml`) proved both tokens can reach the API and are allowed to dispatch, so
+the tokens were never the problem.
+
+Proof after the fix: an upload was found by the watcher on its own, a worker run
+was dispatched, and it finished with a real short, captions and a thumbnail, with
+nobody touching anything.
+
+Safety rails added since:
+
+- In-process jobs run as a child process with a hard timeout
+  (`JANTEM_JOB_TIMEOUT`, default 1500 s). On a timeout or a non-zero exit the
+  status is written as `state: error` with a reason, and the file is marked
+  `jantem_state: error`, so the app shows a problem instead of "processing"
+  forever.
+- `poll.yml` (every 15 min, also dispatchable by hand) is the second path. It
+  now dispatches a worker rather than running the job itself, and falls back to
+  the in-process path only if dispatch fails.
+- A stuck in-process run holds the `jantem-process` concurrency group, which
+  makes later dispatches queue and then cancel each other. If jobs look stuck,
+  check for an in-progress poll or watch run and cancel it.
+
+Still worth doing: delete the in-process fallback entirely, so a dispatch failure
+can never become a silent hang.
 
 ## Traps hit today (do not rediscover these)
 
