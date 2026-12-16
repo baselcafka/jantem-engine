@@ -15,6 +15,7 @@ from .util import log, probe, run, Timer
 
 W, H, FPS = 1080, 1920, 30
 CAPW, CAPH = 1080, 1920   # the caption and motion tracks are designed at this size
+OUTW, OUTH = CAPW, CAPH   # final canvas (the format option changes this)
 KEY_WORDS = ("أهم", "مهم", "خطأ", "غلط", "سر", "السر", "أكبر", "أصغر", "أول", "تاني",
              "فلوس", "جنيه", "دولار", "بالمية", "%")
 
@@ -89,10 +90,10 @@ def _target_size(fmt, info):
 
 
 def build(args):
-    global W, H
+    global OUTW, OUTH
     _info = probe(args.input)
-    W, H = _target_size(getattr(args, "format", "vertical"), _info)
-    log(f"format: {getattr(args, 'format', 'vertical')} -> {W}x{H}")
+    OUTW, OUTH = _target_size(getattr(args, "format", "vertical"), _info)
+    log(f"format: {getattr(args, 'format', 'vertical')} -> {OUTW}x{OUTH}")
     info = _info
     duration = info["duration"]
     log(f"source {info}")
@@ -198,7 +199,7 @@ def build(args):
                    "height": info["height"], "size": info["size"]},
         "window": [round(win_start, 1), round(win_end, 1)],
         "output": {"path": out, "size": os.path.getsize(out),
-                   "duration": round(probe(out)["duration"], 1), "frame": [W, H]},
+                   "duration": round(probe(out)["duration"], 1), "frame": [OUTW, OUTH]},
         "cuts": {"total": len(plan["cuts"]), "removed": plan["removed"],
                  "fillers": plan.get("filler_cuts", 0), "segments": len(keeps)},
         "captions": n_cap, "motion_frames": n_mot,
@@ -234,21 +235,11 @@ def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, 
                      f":d=1:s={W}x{H}:fps={FPS}[zoomed]")
         label = "[zoomed]"
     if n_cap:
-        if (CAPW, CAPH) != (W, H):
-            # the caption track is drawn at the design size; scale it to the
-            # output so the layout is never cut off in a shorter frame
-            parts.append(f"[2:v]scale={W}:{H}[caps]")
-            parts.append(f"{label}[caps]overlay=0:0:format=auto[withcaps]")
-        else:
-            parts.append(f"{label}[2:v]overlay=0:0:format=auto[withcaps]")
+        parts.append(f"{label}[2:v]overlay=0:0:format=auto[withcaps]")
         label = "[withcaps]"
     if n_mot:
         idx = 3 if n_cap else 2
-        if (CAPW, CAPH) != (W, H):
-            parts.append(f"[{idx}:v]scale={W}:{H}[mot]")
-            parts.append(f"{label}[mot]overlay=0:0:format=auto[withmotion]")
-        else:
-            parts.append(f"{label}[{idx}:v]overlay=0:0:format=auto[withmotion]")
+        parts.append(f"{label}[{idx}:v]overlay=0:0:format=auto[withmotion]")
         label = "[withmotion]"
     if flash and len(keeps) > 1:
         marks, t = [], 0.0
@@ -259,7 +250,17 @@ def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, 
         parts.append(f"{label}drawbox=x=0:y=0:w={W}:h={H}:color=white@0.85:t=fill:"
                      f"enable='{expr}'[flash]")
         label = "[flash]"
-    parts.append(f"{label}null[vout]")
+    if (OUTW, OUTH) != (W, H):
+        # fit the designed frame inside the requested canvas, with a blurred
+        # fill behind it, so nothing is cropped or squashed
+        parts.append(f"{label}split[bg][fg]")
+        parts.append(f"[bg]scale={OUTW}:{OUTH}:force_original_aspect_ratio=increase,"
+                     f"crop={OUTW}:{OUTH},gblur=sigma=28[bgb]")
+        parts.append(f"[fg]scale={OUTW}:{OUTH}:force_original_aspect_ratio=decrease[fgs]")
+        parts.append(f"[bgb][fgs]overlay=(W-w)/2:(H-h)/2[fit]")
+        parts.append("[fit]null[vout]")
+    else:
+        parts.append(f"{label}null[vout]")
     if music:
         midx = 2 + (1 if n_cap else 0) + (1 if n_mot else 0)
         parts.append("[ca]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,"
