@@ -147,8 +147,6 @@ def build(args):
     broll_img = None
     broll_credit = ""
     if getattr(args, "broll", False):
-        # bounded: a slow or empty stock search must never stall the render
-        deadline = time.time() + 40
         try:
             from . import broll as brlib
             toks = [w["w"] for w in words_w if w["w"].strip()]
@@ -168,6 +166,10 @@ def build(args):
                         keyword = en
                 except Exception as exc:  # noqa: BLE001
                     log(f"broll: keyword translation unavailable: {exc}")
+            # the search itself is bounded: a slow or empty stock lookup must
+            # never stall the render. The clock starts after any translation,
+            # whose first use downloads a model.
+            deadline = time.time() + 45
             got = None
             if keyword and keyword.isascii():
                 got = brlib.fetch(keyword, os.path.join(args.workdir, "broll"),
