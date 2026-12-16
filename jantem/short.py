@@ -156,6 +156,8 @@ def build(args):
                 got = brlib.fetch(keyword, os.path.join(args.workdir, "broll"))
                 if got:
                     broll_img, broll_credit = got
+                else:
+                    log(f"broll: no usable image for {keyword!r}, skipping the cutaway")
         except Exception as exc:  # noqa: BLE001
             log(f"broll skipped: {exc}")
 
