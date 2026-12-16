@@ -15,7 +15,7 @@ import sys
 from . import drive as drivelib
 from . import job as joblib
 from .util import log
-from .watch import pending
+from .watch import pending, run_inprocess
 
 
 def main():
@@ -40,19 +40,13 @@ def main():
         d.set_app_properties(fid, {"jantem_state": "queued"})
     except Exception as exc:  # noqa: BLE001
         log(f"poll: could not mark queued: {exc}")
-    os.environ["FILE_ID"] = fid
     try:
-        os.environ["JANTEM_OPTIONS"] = json.dumps(
-            joblib.read_options(f), ensure_ascii=False)
+        opts = joblib.read_options(f)
     except Exception:  # noqa: BLE001
-        os.environ["JANTEM_OPTIONS"] = "{}"
-    try:
-        code = joblib.main()
-        log(f"poll: job finished (exit {code})")
-        return code or 0
-    except Exception as exc:  # noqa: BLE001
-        log(f"poll: job crashed: {exc}")
-        return 1
+        opts = {}
+    code = run_inprocess(d, fid, name, opts)
+    log(f"poll: job finished ({code})")
+    return 0 if code == 0 else 1
 
 
 if __name__ == "__main__":
