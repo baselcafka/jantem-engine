@@ -33,12 +33,10 @@ Source list: https://editfast.shop/en/ (read 2026-12-15).
 - Text stretch / 3D shapes / animated titles: render text per frame with Pillow
   (the caption pipeline already draws Arabic correctly) and overlay.
 - Pop Out: LIVE (`popout: true`) with MediaPipe segmentation and a drawn card.
-- Output format (9:16 / 1:1 / original): NOT implemented. `job.py` passes
-  `--format` on the argument list that only the long-video path uses, and
-  `short.py` has no `--format` at all, so the option is silently ignored and
-  every short comes out 1080x1920. Proven by rendering with `format: square`
-  and reading the output: 1080x1920. A real 1:1 needs `W`/`H` in `short.py` to
-  follow the option, and the caption bar to follow the height.
+- Output format: LIVE. `format: vertical | square | original` sets the final
+  canvas; the designed 1080x1920 frame is fitted inside it with a blurred fill
+  behind, so captions are never cropped or squashed. Proven with `square`:
+  output is 1080x1080 and the caption bar is fully visible (frame read).
 
 - Face retouch: approximate skin smoothing with a bilateral filter
   (`ffmpeg -vf bilateral` or OpenCV), not a true retouch.

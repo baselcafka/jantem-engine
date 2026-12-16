@@ -125,6 +125,12 @@ trusting the log:
   19.8 s clip: the ramped source came out at 17.5 s, exactly the sum of the
   slices. Trap: ffmpeg's concat wants the streams interleaved (v0,a0,v1,a1…);
   all-video-then-all-audio fails with "Media type mismatch".
+- Output format (`format: vertical | square | original`): the frame is designed
+  at 1080x1920 and then fitted into the requested canvas with a blurred fill,
+  so the caption layout is never cropped or squashed. Trap: the first attempt
+  scaled the caption track into the shorter frame and the bar was cut off, and
+  the option itself was dead for hours because it was added to the unused
+  argument list in job.py. Add short-mode options to `common`.
   Known limit: when the person fills the frame the card is only visible at its
   corners and border, which is expected.
 - One-line command box on the page: an Arabic or English sentence ("موسيقى
