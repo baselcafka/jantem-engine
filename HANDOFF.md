@@ -112,6 +112,13 @@ trusting the log:
   Trap: the short-mode path in job.py builds its own argument list (`common`);
   a flag added to the other `argv` list never reaches short.py. Add new options
   to `common` and to short.py's argparse, or they are silently ignored.
+- Pop Out (`popout: true`): the video sits in a rounded card with a gold
+  border on a drawn dark gradient, and the person's head is drawn above the
+  card's top edge. Same MediaPipe mask as the background work, composited at
+  full width down to the card's bottom so the face is never clipped by the
+  card's sides. Proven by reading frames of a real render at 2 s and 6 s.
+  Known limit: when the person fills the frame the card is only visible at its
+  corners and border, which is expected.
 - One-line command box on the page: an Arabic or English sentence ("موسيقى
   و٣ مقاطع و٤٥ ثانية واسرع") is parsed into the existing options, and the page
   shows what it understood before the upload. It only sets options; it never
@@ -133,6 +140,83 @@ only makes sense inside a Premiere timeline (do not fake those).
 
 - The plain-English "edit this" agent that EditFast advertises has no honest
   free CPU route; it was ruled out and the user was told.
+
+
+## The watcher stall (fixed) and the safety net
+
+The watcher stopped dispatching at 21:18 and looked healthy: the run stayed
+in_progress while every poll threw `NameError: STALE_QUEUE_SECONDS is not
+defined`, was caught by the loop, and slept. Fixed on main (c5cbaeebc3) by
+defining the constant again (15-minute stale-queue window).
+
+There is now a second path: `.github/workflows/poll.yml` (`jantem/poll.py`),
+cron every 15 minutes plus manual dispatch. It does ONE pass and processes a
+waiting file in-process, sharing the `jantem-process` concurrency group with the
+worker so the two can never overlap. GitHub throttles crons on this repo, so
+treat it as a backstop, not a schedule. Proved by dispatching it by hand: it
+picked up a waiting upload and the status went to `processing`.
+
+Still to do: a heartbeat log line on every poll, so a silent stall can never
+hide again.
+
+
+### Watcher: fixed twice, now working
+
+Two bugs of the same kind stopped the loop, both in `jantem/watch.py`, both a
+name that no longer existed, both swallowed by a broad `except`:
+
+1. `STALE_QUEUE_SECONDS` was undefined, so every inbox check raised, the loop
+   slept, and the watcher looked alive while dispatching nothing (c5cbaeebc3).
+2. `PROCESS_WORKFLOW` was undefined, so every dispatch attempt raised, and the
+   watcher fell back to running the job inside itself, where those jobs hang
+   (626c7bbbb3).
+
+Both are defined again. A one-off diagnostic (`jantem/diag.py`, workflow
+`diag.yml`) proved both tokens can reach the API and are allowed to dispatch, so
+the tokens were never the problem.
+
+Proof after the fix: an upload was found by the watcher on its own, a worker run
+was dispatched, and it finished with a real short, captions and a thumbnail, with
+nobody touching anything.
+
+Safety rails added since:
+
+- In-process jobs run as a child process with a hard timeout
+  (`JANTEM_JOB_TIMEOUT`, default 1500 s). On a timeout or a non-zero exit the
+  status is written as `state: error` with a reason, and the file is marked
+  `jantem_state: error`, so the app shows a problem instead of "processing"
+  forever.
+- `poll.yml` (every 15 min, also dispatchable by hand) is the second path. It
+  now dispatches a worker rather than running the job itself, and falls back to
+  the in-process path only if dispatch fails.
+- A stuck in-process run holds the `jantem-process` concurrency group, which
+  makes later dispatches queue and then cancel each other. If jobs look stuck,
+  check for an in-progress poll or watch run and cancel it.
+
+Still worth doing: delete the in-process fallback entirely, so a dispatch failure
+can never become a silent hang.
+
+
+### The queue could deadlock itself (fixed 02:50)
+
+Three separate things, all needed:
+
+1. Head-of-line blocking: a file that could not be started stayed at the front of
+   the queue and was handed to a worker every poll; each hand-off cancelled the
+   previous queued run, so nothing ever started. Files now carry `jantem_n`
+   (attempts) and are skipped after `MAX_TRIES` (3), and a `jantem_q` stamp stops
+   a queued file being re-handed for 15 minutes. Clean up a stuck inbox by
+   marking the file's `jantem_state` as `done` or `error`.
+2. The in-process fallback is gone: a job that cannot be dispatched fails loudly
+   with `state: error` and a reason.
+3. The concurrency group itself can deadlock (a phantom queued run holds it and
+   new runs sit pending with no job attached). Renaming the group
+   (`jantem-process` -> `jantem-process-2`) cleared it instantly. If runs sit
+   pending with no jobs, rename the group again.
+
+Proof: an upload at 00:51:12 was picked up by the watcher with no manual action,
+a worker run started 19 s later, finished green, and the status went to done with
+a real short, 90 captions and a thumbnail.
 
 ## Traps hit today (do not rediscover these)
 

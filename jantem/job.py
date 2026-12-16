@@ -171,6 +171,15 @@ def main():
                 st("processing", "process")
             except Exception as exc:  # noqa: BLE001
                 log(f"speed change failed, keeping the original: {exc}")
+        if opts.get("ramp") is True:
+            try:
+                st("processing", "speed")
+                from . import ramp as ramplib
+                ramped = os.path.join(workdir, "ramp.mp4")
+                src = ramplib.apply(src, ramped)
+                st("processing", "process")
+            except Exception as exc:  # noqa: BLE001
+                log(f"speed ramp failed, keeping the original: {exc}")
         bg_mode = str(opts.get("bg") or "").strip()
         if bg_mode in ("blur", "pixel", "dark", "ink", "sand"):
             try:

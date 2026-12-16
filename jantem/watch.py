@@ -7,6 +7,7 @@ it finds, and re-arms itself before the 6-hour job ceiling.
 """
 import json
 import os
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -17,8 +18,14 @@ from .util import log
 
 POLL_SECONDS = int(os.environ.get("JANTEM_POLL_SECONDS", "20"))
 MAX_HOURS = float(os.environ.get("JANTEM_MAX_HOURS", "5.4"))
+# a file marked queued this recently is assumed to be picked up already;
+# older than this it is treated as abandoned and retried
+STALE_QUEUE_SECONDS = int(os.environ.get("JANTEM_STALE_QUEUE_SECONDS", "900"))
+# how many times one file may be handed to a worker before it is left alone
+MAX_TRIES = int(os.environ.get("JANTEM_MAX_TRIES", "3"))
 REPO = os.environ.get("ENGINE_REPO", "baselcafka/jantem-engine")
 WORKFLOW = os.environ.get("WATCH_WORKFLOW", "watch.yml")
+PROCESS_WORKFLOW = os.environ.get("PROCESS_WORKFLOW", "process.yml")
 VIDEO = "video/"
 
 
@@ -58,23 +65,28 @@ def _age_seconds(stamp):
 
 def dispatch(fid):
     """Start a fresh worker run so every job executes the latest engine code."""
-    token = os.environ.get("WATCH_TOKEN") or os.environ.get("STATUS_TOKEN")
-    if not token:
-        return False
     body = json.dumps({"ref": "main", "inputs": {"file_id": fid}}).encode()
-    req = urllib.request.Request(
-        f"https://api.github.com/repos/{REPO}/actions/workflows/{PROCESS_WORKFLOW}/dispatches",
-        data=body, method="POST",
-        headers={"Authorization": f"Bearer {token}",
-                 "Accept": "application/vnd.github+json",
-                 "User-Agent": "jantem", "Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            log(f"dispatched worker for {fid}: {r.status}")
-            return r.status in (201, 204)
-    except Exception as exc:  # noqa: BLE001
-        log(f"dispatch failed: {exc}")
+    tokens = [t for t in (os.environ.get("WATCH_TOKEN"),
+                          os.environ.get("STATUS_TOKEN")) if t]
+    if not tokens:
+        log("dispatch: no token available")
         return False
+    for i, token in enumerate(tokens):
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/{REPO}/actions/workflows/{PROCESS_WORKFLOW}/dispatches",
+            data=body, method="POST",
+            headers={"Authorization": f"Bearer {token}",
+                     "Accept": "application/vnd.github+json",
+                     "User-Agent": "jantem", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                log(f"dispatched worker for {fid}: {r.status} (token {i + 1})")
+                return r.status in (201, 204)
+        except urllib.error.HTTPError as exc:
+            log(f"dispatch with token {i + 1} failed: {exc.code} {exc.read()[:200]!r}")
+        except Exception as exc:  # noqa: BLE001
+            log(f"dispatch with token {i + 1} failed: {exc}")
+    return False
 
 
 def wait_for(d, fid):
@@ -107,18 +119,58 @@ def pending(d):
         if state in ("done", "error"):
             continue
         if state == "queued":
-            age = _age_seconds(f.get("modifiedTime"))
-            if age is not None and age < STALE_QUEUE_SECONDS:
+            # a file we already handed to a worker is not picked again until it
+            # has been sitting queued for a long time. The stamp lives in the
+            # file's own properties, so a restarted watcher still sees it.
+            tries = (f.get("appProperties") or {}).get("jantem_n") or "0"
+            try:
+                if int(tries) >= MAX_TRIES:
+                    # it has been handed to a worker this many times already:
+                    # stop it blocking the queue behind it
+                    continue
+            except ValueError:
+                pass
+            stamp = (f.get("appProperties") or {}).get("jantem_q")
+            try:
+                waited = time.time() - float(stamp)
+            except (TypeError, ValueError):
+                waited = None
+            if waited is not None and waited < STALE_QUEUE_SECONDS:
                 continue
+            if waited is None:
+                age = _age_seconds(f.get("modifiedTime"))
+                if age is not None and age < STALE_QUEUE_SECONDS:
+                    continue
         out.append(f)
     return out
+
+
+
+def fail_status(d, fid, name, reason):
+    """Make a stuck or failed job visible instead of leaving it 'processing'."""
+    payload = {"state": "error", "stage": "error", "name": name,
+               "file_id": fid, "updated": int(time.time()),
+               "error": reason, "message": reason,
+               "history": []}
+    try:
+        d.put_text("jantem-status.json", json.dumps(payload, ensure_ascii=False),
+                   os.environ["OUT_FOLDER_ID"])
+        log(f"wrote failure status for {fid}: {reason}")
+    except Exception as exc:  # noqa: BLE001
+        log(f"could not write failure status: {exc}")
+    try:
+        d.set_app_properties(fid, {"jantem_state": "error"})
+    except Exception as exc:  # noqa: BLE001
+        log(f"could not mark the file failed: {exc}")
 
 
 def main():
     started = time.time()
     log(f"watcher up: poll={POLL_SECONDS}s max={MAX_HOURS}h")
     idle = 0
+    polls = 0
     while True:
+        polls += 1
         elapsed_h = (time.time() - started) / 3600.0
         if elapsed_h >= MAX_HOURS:
             log(f"watcher handing over after {elapsed_h:.2f}h")
@@ -132,32 +184,32 @@ def main():
                 fid = f["id"]
                 name = f.get("name", "video.mp4")
                 log(f"picked up {fid} ({name})")
-                d.set_app_properties(fid, {"jantem_state": "queued"})
+                tries = (f.get("appProperties") or {}).get("jantem_n") or "0"
+                try:
+                    tries = str(int(tries) + 1)
+                except ValueError:
+                    tries = "1"
+                d.set_app_properties(fid, {"jantem_state": "queued",
+                                           "jantem_q": str(int(time.time())),
+                                           "jantem_n": tries})
                 if dispatch(fid):
                     # do not block on the worker: process.yml has its own
                     # concurrency group, so dispatching the next file is safe and
                     # one slow job can never wedge the watcher
                     log("dispatched; back to watching")
                     continue
-                log("falling back to an in-process run")
-                os.environ["FILE_ID"] = fid
-                os.environ["JANTEM_OPTIONS"] = json.dumps(
-                    joblib.read_options(f), ensure_ascii=False)
-                try:
-                    code = joblib.main()
-                    log(f"job finished (exit {code}), back to watching")
-                except Exception as exc:  # noqa: BLE001
-                    log(f"job crashed: {exc}")
-                    try:
-                        d.set_app_properties(fid, {"jantem_state": "error"})
-                    except Exception:  # noqa: BLE001
-                        pass
+                # no in-process fallback: running the job inside the watcher
+                # has hung before and left the status on "processing" forever.
+                # A job that cannot be started fails loudly instead.
+                log(f"could not dispatch a worker for {fid}")
+                fail_status(d, fid, name,
+                            "the app could not start a worker for this video")
                 continue
             idle += 1
-            if idle % 15 == 1:
-                log(f"idle {elapsed_h:.2f}h, nothing in the inbox")
+            # heartbeat: every poll says it ran, so a silent stall is visible
+            log(f"poll #{polls} ok, 0 waiting, {elapsed_h:.2f}h, idle {idle}")
         except Exception as exc:  # noqa: BLE001
-            log(f"loop error: {exc}")
+            log(f"poll #{polls} FAILED: {type(exc).__name__}: {exc}")
         time.sleep(POLL_SECONDS)
 
 
