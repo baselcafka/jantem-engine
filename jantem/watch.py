@@ -23,7 +23,10 @@ MAX_HOURS = float(os.environ.get("JANTEM_MAX_HOURS", "5.4"))
 STALE_QUEUE_SECONDS = int(os.environ.get("JANTEM_STALE_QUEUE_SECONDS", "900"))
 # how many times one file may be handed to a worker before it is left alone
 MAX_TRIES = int(os.environ.get("JANTEM_MAX_TRIES", "3"))
-MAX_BYTES = int(float(os.environ.get("JANTEM_MAX_MB", "100")) * 1024 * 1024)
+# Public repos run on GitHub-hosted runners for free, so a long job costs him
+# nothing in minutes. This is a sanity ceiling, not a budget: his own phone
+# footage is several hundred megabytes and has to go through.
+MAX_BYTES = int(float(os.environ.get("JANTEM_MAX_MB", "2048")) * 1024 * 1024)
 REPO = os.environ.get("ENGINE_REPO", "baselcafka/jantem-engine")
 WORKFLOW = os.environ.get("WATCH_WORKFLOW", "watch.yml")
 PROCESS_WORKFLOW = os.environ.get("PROCESS_WORKFLOW", "process.yml")
@@ -149,7 +152,7 @@ def pending(d):
                     d.set_app_properties(f["id"], {
                         "jantem_state": "skipped",
                         "jantem_reason": f"too large: {size // (1024 * 1024)} MB, "
-                                         f"the cap is {MAX_BYTES // (1024 * 1024)} MB"})
+                                         f"the ceiling is {MAX_BYTES // (1024 * 1024)} MB"})
                     log(f"skipped {ref(f['id'])}: over the size cap")
                 except Exception as exc:  # noqa: BLE001
                     log(f"could not mark the oversized file: {exc}")
