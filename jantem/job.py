@@ -10,6 +10,7 @@ import traceback
 
 from . import drive as drivelib
 from . import main as pipeline
+from . import proof as prooflib
 from . import short as shortpipe
 from . import util
 from .util import log, probe
@@ -404,6 +405,23 @@ def main():
         if thumb:
             t = d.upload(thumb, outbox, name=f"{stem} - thumb.jpg", mime="image/jpeg")
             files.append({"kind": "thumb", "id": t.get("id"), "name": f"{stem} - thumb.jpg"})
+        # proof stills out of the finished file: a few small frames so the
+        # render can be looked at without pulling the video down
+        is_short = opts.get("mode", "short") == "short"
+        budget = 6
+        for tag, path in uploads:
+            if budget <= 0:
+                break
+            try:
+                for label, at, jpg in prooflib.stills(path, workdir, stem,
+                                                     is_short=is_short)[:budget]:
+                    pname = f"{stem}{tag} - proof {label}.jpg"
+                    p = d.upload(jpg, outbox, name=pname, mime="image/jpeg")
+                    files.append({"kind": "proof", "id": p.get("id"),
+                                  "name": pname, "at": at})
+                    budget -= 1
+            except Exception as exc:  # noqa: BLE001
+                log(f"proof stills failed: {exc}")
         d.set_app_properties(file_id, {"jantem_state": "done",
                                        "jantem_out": str((up or {}).get("id"))})
         warn = None if report.get("asr_ok", True) else "no_transcript"
