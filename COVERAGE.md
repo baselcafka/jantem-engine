@@ -40,12 +40,12 @@ Source list: https://editfast.shop/en/ (read 2026-12-15).
   transcript, overlaid on the cut points.
 - Sound effects library / automatic SFX: free sources (Pixabay sounds,
   freesound API) placed on detected beats.
-- Speed ramp (curved): ffmpeg `setpts` with an eased curve per segment.
+- Speed ramp: LIVE (`ramp: true`), five slices, captions stay in sync.
 - Trip on a map: static OSM map tiles + ffmpeg overlay of a moving marker.
 - AI Studio Voice (TTS): Piper or Coqui TTS, both free and CPU-capable.
 - Liquid glass / 3D carousel / motion presets: overlays drawn with Pillow or
   ffmpeg filters; approximations, not the Premiere look.
-- Templates: presets stored on the page that fill the options JSON.
+- Templates: LIVE as four quick presets on the page.
 - EditFast AI (plain-English "edit this"): ruled out as a real language model
   on free CPU, but a small command grammar ("cut the silences", "make it 30 s",
   "add music", "make it 9:16") could be parsed for free and mapped to the
