@@ -117,9 +117,20 @@ def pending(d):
         if state in ("done", "error"):
             continue
         if state == "queued":
-            age = _age_seconds(f.get("modifiedTime"))
-            if age is not None and age < STALE_QUEUE_SECONDS:
+            # a file we already handed to a worker is not picked again until it
+            # has been sitting queued for a long time. The stamp lives in the
+            # file's own properties, so a restarted watcher still sees it.
+            stamp = (f.get("appProperties") or {}).get("jantem_q")
+            try:
+                waited = time.time() - float(stamp)
+            except (TypeError, ValueError):
+                waited = None
+            if waited is not None and waited < STALE_QUEUE_SECONDS:
                 continue
+            if waited is None:
+                age = _age_seconds(f.get("modifiedTime"))
+                if age is not None and age < STALE_QUEUE_SECONDS:
+                    continue
         out.append(f)
     return out
 
@@ -163,7 +174,8 @@ def main():
                 fid = f["id"]
                 name = f.get("name", "video.mp4")
                 log(f"picked up {fid} ({name})")
-                d.set_app_properties(fid, {"jantem_state": "queued"})
+                d.set_app_properties(fid, {"jantem_state": "queued",
+                                           "jantem_q": str(int(time.time()))})
                 if dispatch(fid):
                     # do not block on the worker: process.yml has its own
                     # concurrency group, so dispatching the next file is safe and
