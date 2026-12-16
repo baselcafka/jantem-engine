@@ -44,8 +44,38 @@ def read_status():
         return {}, None
 
 
+PUBLIC_FIELDS = ("state", "stage", "started", "updated", "finished", "warning")
+
+
+def public_status(payload):
+    """The copy that goes on the public status branch.
+
+    Anyone can read that file without a login, so it carries nothing that
+    identifies him or his work: no file names, no Drive ids or links, no
+    transcript, no options, no history, no exception text. Only the state, the
+    step, timestamps and plain counts. The full document goes to the Drive
+    status file, which only his own token can read.
+    """
+    out = {k: payload[k] for k in PUBLIC_FIELDS if k in payload}
+    report = payload.get("report") or {}
+    cuts = report.get("cuts") or {}
+    if isinstance(cuts.get("total"), int):
+        out["cuts"] = cuts["total"]
+    if isinstance(report.get("captions"), int):
+        out["captions"] = report["captions"]
+    if isinstance(payload.get("elapsed"), int):
+        out["elapsed"] = payload["elapsed"]
+    if payload.get("state") == "error":
+        out["error"] = True
+    return out
+
+
 def push_status(payload):
-    """Write status.json on the app repo's status branch (no Pages rebuild)."""
+    """Write the public status.json on the app repo's status branch.
+
+    The branch is public, so only the sanitised copy is written; see
+    public_status.
+    """
     import base64
     import urllib.error
     import urllib.request
@@ -56,8 +86,9 @@ def push_status(payload):
         # a test run under another status name must never touch the status the
         # live page falls back to
         return False
+    public = public_status(payload)
     api = f"https://api.github.com/repos/{APP_REPO}/contents/status.json"
-    body = json.dumps(payload, ensure_ascii=False, indent=1).encode()
+    body = json.dumps(public, ensure_ascii=False, indent=1).encode()
     for attempt in range(3):
         sha = read_status()[1]
         data = {"message": f"status {payload.get('state', '')}",
