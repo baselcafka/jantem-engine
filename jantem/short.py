@@ -189,6 +189,33 @@ def build(args):
         except Exception as exc:  # noqa: BLE001
             log(f"broll skipped: {exc}")
 
+    sfx_path = None
+    sfx_credit = ""
+    sfx_placed = 0
+    if getattr(args, "sfx", False):
+        try:
+            from . import sfx as sfxlib
+            got = sfxlib.fetch(os.path.join(args.workdir, "sfx"),
+                               deadline=time.time() + 45)
+            if got:
+                clip, sfx_credit = got
+                # one effect per cut, but never a machine-gun: a cut closer
+                # than 1.2s to the last one gets nothing, and eight is plenty
+                times, t = [], 0.0
+                for (s0, e0) in keeps[:-1]:
+                    t += max(0.0, e0 - s0)
+                    if not times or t - times[-1] >= 1.2:
+                        times.append(t)
+                edited = sum(e - s for s, e in keeps)
+                sfx_placed = sfxlib.track(os.path.join(args.workdir, "sfx.wav"),
+                                          clip, times[:8], edited)
+                if sfx_placed:
+                    sfx_path = os.path.join(args.workdir, "sfx.wav")
+            else:
+                log("sfx: no usable effect, rendering without one")
+        except Exception as exc:  # noqa: BLE001
+            log(f"sfx skipped: {exc}")
+
     with Timer("captions"):
         translator = None
         if getattr(args, "translate", False):
@@ -222,7 +249,7 @@ def build(args):
     out = os.path.join(outdir, f"{args.name} - short.mp4")
     with Timer("render"):
         render_short(args.input, wav, out, keeps, capdir, motdir, n_cap, n_mot,
-                     broll=broll_img,
+                     broll=broll_img, sfx=sfx_path,
                      flash=bool(getattr(args, "flash", False)),
                      music=music_path, music_level=float(getattr(args, "music_level", 0.22)),
                      zoom=zoom_expr(emphasis_windows(words_w, keeps, 0.0,
@@ -250,6 +277,7 @@ def build(args):
                  "fillers": plan.get("filler_cuts", 0), "segments": len(keeps)},
         "captions": n_cap, "motion_frames": n_mot,
         "broll": {"credit": broll_credit or None},
+        "sfx": {"credit": sfx_credit or None, "placed": sfx_placed},
         "thumbnail": thumb_path,
         "asr_ok": bool(words),
         "elapsed": round(time.time() - args.t0, 1),
@@ -261,7 +289,7 @@ def build(args):
 
 
 def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, music=None,
-                 music_level=0.34, flash=False, broll=None):
+                 music_level=0.34, flash=False, broll=None, sfx=None):
     """One ffmpeg pass: trim/concat, vertical crop, zoom, caption and motion tracks."""
     work = os.path.dirname(out)
     parts, vlabels, alabels = [], [], []
@@ -320,8 +348,12 @@ def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, 
         parts.append("[fit]null[vout]")
     else:
         parts.append(f"{label}null[vout]")
+    # input slots, in the order they are added to the ffmpeg command below:
+    # 0 src, 1 wav, then captions, motion, b-roll, music, sfx
+    next_input = 2 + (1 if n_cap else 0) + (1 if n_mot else 0) + (1 if broll else 0)
     if music:
-        midx = 2 + (1 if n_cap else 0) + (1 if n_mot else 0) + (1 if broll else 0)
+        midx = next_input
+        next_input += 1
         parts.append("[ca]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,"
                      "aformat=sample_fmts=fltp:channel_layouts=stereo[sp]")
         parts.append("[sp]asplit=2[spmix][spkey]")
@@ -333,6 +365,12 @@ def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, 
     else:
         parts.append("[ca]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,"
                      "aformat=sample_fmts=fltp:channel_layouts=stereo[aout]")
+    amap = "[aout]"
+    if sfx:
+        # after the speech is normalised, so the effects keep their own punch
+        parts.append(f"[aout][{next_input}:a]amix=inputs=2:duration=first:normalize=0"
+                     "[aoutsfx]")
+        amap = "[aoutsfx]"
     log(f"cap files={len(os.listdir(capdir)) if n_cap else 0} "
         f"mot files={len(os.listdir(motdir)) if n_mot else 0} zoom={'yes' if zoom else 'no'}")
     log("graph: " + " ; ".join(parts)[:900])
@@ -354,7 +392,9 @@ def render_short(src, wav, out, keeps, capdir, motdir, n_cap, n_mot, zoom=None, 
         cmd += ["-loop", "1", "-t", f"{max(1.0, total):.3f}", "-i", broll]
     if music:
         cmd += ["-stream_loop", "-1", "-i", music]
-    cmd += ["-filter_complex_script", script, "-map", "[vout]", "-map", "[aout]",
+    if sfx:
+        cmd += ["-i", sfx]
+    cmd += ["-filter_complex_script", script, "-map", "[vout]", "-map", amap,
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
             "-pix_fmt", "yuv420p", "-profile:v", "high", "-level", "4.2",
             "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
@@ -377,6 +417,8 @@ def main(argv=None):
     ap.add_argument("--broll", action="store_true")
     ap.add_argument("--broll-q", default="",
                     help="the subject the user named for the cutaway image")
+    ap.add_argument("--sfx", action="store_true",
+                    help="place a sound effect on each cut")
     ap.add_argument("--format", default="vertical",
                     choices=["vertical", "square", "original"])
     ap.add_argument("--music-level", type=float, default=0.34)

@@ -265,6 +265,8 @@ def main():
             broll_q = str(opts.get("broll_q") or "").strip()
             if broll_q:
                 common += ["--broll-q", broll_q[:80]]
+            if opts.get("sfx") is True:
+                common.append("--sfx")
             if opts.get("motion") is False:
                 common.append("--no-motion")
             if opts.get("thumb_text"):
@@ -333,7 +335,7 @@ def main():
                  "finished": int(time.time()), "elapsed": elapsed,
                  "cuts": report.get("cuts"), "captions": report.get("captions"),
                  "frame": report.get("frame"), "options": report.get("options"),
-                 "broll": report.get("broll")}
+                 "broll": report.get("broll"), "sfx": report.get("sfx")}
         history = [entry] + [h for h in (base.get("history") or [])][:HISTORY_MAX - 1]
         st("done", "done", files=files, report=report, warning=warn,
            finished=int(time.time()), elapsed=elapsed, last=entry, history=history)
