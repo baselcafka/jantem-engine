@@ -82,7 +82,7 @@ def _wrap(draw, text, font, max_w, direction="rtl", language="ar"):
             cur = w
     if cur:
         lines.append(cur)
-    return lines[:3]
+    return lines
 
 
 def _hex(c):
@@ -111,20 +111,28 @@ def make(frame_png, out_jpg, hook, workdir, width=W, height=H, language="ar"):
     dr, dl = _shape(language)
     hook = (hook or BRAND_AR).strip()
 
-    # hook: biggest size that fits two or three lines
+    # the brand chip owns the bottom-left corner: the headline block has to end
+    # above it, and stay a real margin clear of both side edges, whatever length
+    # he types. Shrinking to fit beats running off the frame or over the chip.
+    chip_h = 60 + 14 * 2
+    chip_top = height - 40 - chip_h
+    side = int(width * 0.0625)
+    # the glyphs hang below the line box, so reserve more than a hairline
+    bottom_limit = chip_top - int(height * 0.075)
     size = 104
-    while size > 44:
+    while size > 40:
         font = _font(TITLE_TTF, size, language)
-        lines = _wrap(draw, hook, font, width - 150, dr, dl)
+        lines = _wrap(draw, hook, font, width - side * 2, dr, dl)
         widest = max(draw.textlength(l, font=font, direction=dr, language=dl) for l in lines)
-        if len(lines) <= 2 and widest <= width - 130:
+        block_h = int(size * 1.30) * len(lines)
+        if widest <= width - side * 2 and bottom_limit - block_h >= int(height * 0.10):
             break
-        size -= 6
+        size -= 4
     font = _font(TITLE_TTF, size, language)
-    lines = _wrap(draw, hook, font, width - 150, dr, dl)
+    lines = _wrap(draw, hook, font, width - side * 2, dr, dl)
     line_h = int(size * 1.30)
     block_h = line_h * len(lines)
-    y = height - block_h - int(height * 0.13)
+    y = bottom_limit - block_h
     for line in lines:
         draw.text((width // 2, y), line, font=font, fill=_hex(CREAM), anchor="ma",
                   direction=dr, language=dl, stroke_width=max(4, size // 18),

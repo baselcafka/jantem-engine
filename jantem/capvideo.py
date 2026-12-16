@@ -145,12 +145,35 @@ def draw_card(width, height, card, active_idx, palette="brand", bottom_ratio=0.2
     bottom = int(height * (1 - bottom_ratio))
     top = bottom - block_h
 
-    widest = 0
-    for line in lines:
-        w = sum(d.textlength(x["w"], font=_font(size, language), direction=dr, language=dl)
-                for x in line) + gap * max(0, len(line) - 1)
-        widest = max(widest, w)
-    pad_x = int(size * 0.7)
+    def line_width(line, at, first):
+        """What the line actually paints: the active word is drawn a little
+        larger, and the outline sits outside the measured advance."""
+        w = 0.0
+        for i, x in enumerate(line):
+            fnt = _font(int(at * 1.05), language) if (first + i) == active_idx else _font(at, language)
+            w += d.textlength(x["w"], font=fnt, direction=dr, language=dl)
+        return w + gap * max(0, len(line) - 1) + 2 * stroke
+
+    margin = int(width * 0.05)
+    for _ in range(14):
+        widest = 0
+        first = 0
+        for line in lines:
+            widest = max(widest, line_width(line, size, first))
+            first += len(line)
+        gap = size * 0.34
+        stroke = max(2, int(size * 0.09))
+        pad_x = int(size * 0.7)
+        if widest + 2 * pad_x <= width - 2 * margin:
+            break
+        # a long line must never touch the edge of the frame
+        size = int(size * 0.92)
+        if size < 12:
+            break
+        size, lines = _layout(d, card["words"], size, max_w, language=language)
+    line_h = int(size * 1.45)
+    block_h = line_h * len(lines) + en_h
+    top = bottom - block_h
     pad_y = int(size * 0.30)
     box = [int((width - widest) / 2) - pad_x, top - pad_y,
            int((width + widest) / 2) + pad_x, bottom + pad_y]

@@ -19,7 +19,27 @@ NUMBERS = {
 HOOK_SECONDS = 2.6
 
 
-def _font(size, weight=800):
+LATIN_TTF = "NotoSans-Bold.ttf"
+SYSTEM_LATIN = ("/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
+
+
+def _shape(language):
+    """Pillow's direction and language tag for the hook title."""
+    if language == "ar":
+        return "rtl", "ar"
+    return "ltr", (language or "en")
+
+
+def _font(size, weight=800, language="ar"):
+    if language != "ar":
+        # the Arabic face draws Cyrillic and Latin as empty boxes
+        for path in [os.path.join(FONTS_DIR, LATIN_TTF)] + list(SYSTEM_LATIN):
+            if os.path.exists(path):
+                try:
+                    return ImageFont.truetype(path, size)
+                except OSError:
+                    continue
     for name in ("NotoNaskhArabic[wght].ttf", "ArefRuqaa-Bold.ttf"):
         p = os.path.join(FONTS_DIR, name)
         if os.path.exists(p):
@@ -77,7 +97,8 @@ def hook_text(words, start, end, max_chars=34):
     return " ".join(line).strip(" ،.,")
 
 
-def render_track(words, outdir, width, height, fps, start, end, palette="brand", hook=None):
+def render_track(words, outdir, width, height, fps, start, end, palette="brand", hook=None,
+                 language="ar"):
     """Hook title for the first seconds plus counting numbers. Returns frame count."""
     os.makedirs(outdir, exist_ok=True)
     total = int(round((end - start) * fps))
@@ -96,13 +117,14 @@ def render_track(words, outdir, width, height, fps, start, end, palette="brand",
         img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
         if kind == "hook" and hook:
+            dr, dl = _shape(language)
             size = int(height * 0.050)
-            f = _font(size, 800)
+            f = _font(size, 800, language)
             pad_x, pad_y = int(size * 0.55), int(size * 0.34)
             lines, cur = [], ""
             for word in hook.split():
                 trial = (cur + " " + word).strip()
-                if d.textlength(trial, font=f, direction="rtl", language="ar") > width * 0.84:
+                if d.textlength(trial, font=f, direction=dr, language=dl) > width * 0.84:
                     lines.append(cur)
                     cur = word
                 else:
@@ -110,7 +132,7 @@ def render_track(words, outdir, width, height, fps, start, end, palette="brand",
             if cur:
                 lines.append(cur)
             lines = lines[:2]
-            widest = max(d.textlength(l, font=f, direction="rtl", language="ar")
+            widest = max(d.textlength(l, font=f, direction=dr, language=dl)
                          for l in lines)
             box_w = int(widest) + pad_x * 2
             box_h = int(size * 1.5) * len(lines) + pad_y * 2
@@ -121,7 +143,7 @@ def render_track(words, outdir, width, height, fps, start, end, palette="brand",
             ty = y + pad_y
             for l in lines:
                 d.text((width // 2, ty), l, font=f, fill=_rgb("EFCF74"), anchor="ma",
-                       direction="rtl", language="ar", stroke_width=max(2, size // 22),
+                       direction=dr, language=dl, stroke_width=max(2, size // 22),
                        stroke_fill=_rgb("0B0908"))
                 ty += int(size * 1.5)
         elif kind == "num":
