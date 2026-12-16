@@ -66,7 +66,10 @@ def _age_seconds(stamp):
 
 def dispatch(fid):
     """Start a fresh worker run so every job executes the latest engine code."""
-    body = json.dumps({"ref": "main", "inputs": {"file_id": fid}}).encode()
+    # source=inbox is what marks a real job: the worker writes the status his
+    # page reads only for these, so a manual test dispatch cannot reach it
+    body = json.dumps({"ref": "main", "inputs": {"file_id": fid,
+                                                "source": "inbox"}}).encode()
     tokens = [t for t in (os.environ.get("WATCH_TOKEN"),
                           os.environ.get("STATUS_TOKEN")) if t]
     if not tokens:
