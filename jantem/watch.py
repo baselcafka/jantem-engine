@@ -24,6 +24,7 @@ MAX_HOURS = float(os.environ.get("JANTEM_MAX_HOURS", "5.4"))
 STALE_QUEUE_SECONDS = int(os.environ.get("JANTEM_STALE_QUEUE_SECONDS", "900"))
 REPO = os.environ.get("ENGINE_REPO", "baselcafka/jantem-engine")
 WORKFLOW = os.environ.get("WATCH_WORKFLOW", "watch.yml")
+PROCESS_WORKFLOW = os.environ.get("PROCESS_WORKFLOW", "process.yml")
 VIDEO = "video/"
 
 
