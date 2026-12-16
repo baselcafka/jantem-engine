@@ -47,21 +47,33 @@ def transcribe(wav, model_size="base", language=None, vad=None):
             compression_ratio_threshold=2.4,
         )
         words = []
+        everything = []
         dropped = 0
         for seg in segments:
             # music, noise and silence make whisper invent sentences: a segment
             # it is not sure about is thrown away rather than captioned
-            if float(getattr(seg, "no_speech_prob", 0.0) or 0.0) > 0.6 or \
-                    float(getattr(seg, "avg_logprob", 0.0) or 0.0) < -1.1:
+            unsure = (float(getattr(seg, "no_speech_prob", 0.0) or 0.0) > 0.6 or
+                      float(getattr(seg, "avg_logprob", 0.0) or 0.0) < -1.1)
+            if unsure:
                 dropped += 1
-                continue
             for w in (seg.words or []):
                 text = (w.word or "").strip()
                 if not text:
                     continue
+                everything.append({"w": text, "s": float(w.start), "e": float(w.end)})
+                if unsure:
+                    continue
                 words.append({"w": text, "s": float(w.start), "e": float(w.end)})
         if dropped:
-            log(f"transcript: dropped {dropped} unsure segments (music or noise)")
+            # The filter is meant to throw away invented sentences over music or
+            # noise. When it throws away most of a real transcript it has made a
+            # mistake: a video with no captions at all is worse than a few shaky
+            # ones, and it fails silently. Keep the full transcript in that case.
+            if len(words) < max(1, int(0.25 * len(everything))):
+                log(f"transcript: kept the full transcript, the filter was dropping too much")
+                words = everything
+            else:
+                log(f"transcript: dropped {dropped} unsure segments (music or noise)")
         return words, info
 
     words, info = run(language)
