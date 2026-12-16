@@ -309,8 +309,13 @@ def main():
         up = None
         for tag, path in uploads:
             label = f"{stem}{tag} - cut.mp4"
+            # keep the photo credit with the finished file, not only in the log
+            desc = "Edited by the app"
+            broll_credit = (report.get("broll") or {}).get("credit")
+            if broll_credit:
+                desc = (desc + " · " + broll_credit)[:900]
             up = d.upload(path, outbox, name=label, mime="video/mp4",
-                          description="Edited by the app")
+                          description=desc)
             files.append({"kind": "video", "id": up.get("id"), "name": label})
         thumb = None
         for cand in (f"{stem} - thumb.jpg", f"{stem} - ثمبنيل.jpg"):
