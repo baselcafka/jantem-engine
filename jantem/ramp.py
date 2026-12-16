@@ -31,8 +31,9 @@ def apply(src, dst, profile=PROFILE):
         vlabels.append(f"[v{i}]")
         alabels.append(f"[a{i}]")
     if has_audio:
-        parts.append("".join(vlabels) + "".join(alabels) +
-                     f"concat=n={n}:v=1:a=1[cv][ca]")
+        # concat wants the streams interleaved: v0,a0,v1,a1,...
+        order = "".join(v + a for v, a in zip(vlabels, alabels))
+        parts.append(order + f"concat=n={n}:v=1:a=1[cv][ca]")
     else:
         parts.append("".join(vlabels) + f"concat=n={n}:v=1:a=0[cv]")
     cmd = ["ffmpeg", "-y", "-v", "error", "-i", src,
