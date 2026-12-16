@@ -21,7 +21,6 @@ Source list: https://editfast.shop/en/ (read 2026-12-15).
 | Sounds (partial) | generated music bed, sidechain-ducked | A/B: speech mean -17.4 -> -17.3 dB, p5 32 -> 40 |
 | Remove background (partial) | `bg=blur` background replacement, person sharp | frames |
 | Split Screen (partial) | `parts=N` splits one upload into N shorts | frames + multi-result page |
-| Platform safe zones (partial) | formats 9:16 and 1:1 | frames |
 | Thumbnail | caption thumbnail per output | frames |
 
 ## Missing, with the free route identified
@@ -34,18 +33,25 @@ Source list: https://editfast.shop/en/ (read 2026-12-15).
 - Text stretch / 3D shapes / animated titles: render text per frame with Pillow
   (the caption pipeline already draws Arabic correctly) and overlay.
 - Pop Out: LIVE (`popout: true`) with MediaPipe segmentation and a drawn card.
+- Output format (9:16 / 1:1 / original): NOT implemented. `job.py` passes
+  `--format` on the argument list that only the long-video path uses, and
+  `short.py` has no `--format` at all, so the option is silently ignored and
+  every short comes out 1080x1920. Proven by rendering with `format: square`
+  and reading the output: 1080x1920. A real 1:1 needs `W`/`H` in `short.py` to
+  follow the option, and the caption bar to follow the height.
+
 - Face retouch: approximate skin smoothing with a bilateral filter
   (`ffmpeg -vf bilateral` or OpenCV), not a true retouch.
 - B-Roll library: free stock APIs (Pexels, Pixabay) fetched by keyword from the
   transcript, overlaid on the cut points.
 - Sound effects library / automatic SFX: free sources (Pixabay sounds,
   freesound API) placed on detected beats.
-- Speed ramp (curved): ffmpeg `setpts` with an eased curve per segment.
+- Speed ramp: LIVE (`ramp: true`), five slices, captions stay in sync.
 - Trip on a map: static OSM map tiles + ffmpeg overlay of a moving marker.
 - AI Studio Voice (TTS): Piper or Coqui TTS, both free and CPU-capable.
 - Liquid glass / 3D carousel / motion presets: overlays drawn with Pillow or
   ffmpeg filters; approximations, not the Premiere look.
-- Templates: presets stored on the page that fill the options JSON.
+- Templates: LIVE as four quick presets on the page.
 - EditFast AI (plain-English "edit this"): ruled out as a real language model
   on free CPU, but a small command grammar ("cut the silences", "make it 30 s",
   "add music", "make it 9:16") could be parsed for free and mapped to the

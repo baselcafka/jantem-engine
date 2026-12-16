@@ -117,6 +117,14 @@ trusting the log:
   card's top edge. Same MediaPipe mask as the background work, composited at
   full width down to the card's bottom so the face is never clipped by the
   card's sides. Proven by reading frames of a real render at 2 s and 6 s.
+- Quick presets on the page: ريلز سريع / ستوري هادي / بوب أوت / بيكسل. One tap
+  sets parts, length, speed, flash, music, translation, pop out, pixel and the
+  speed ramp together, and clears the ones the preset does not want.
+- Speed ramp (`ramp: true`): five slices at 1.0 / 1.18 / 1.42 / 1.18 / 1.0 with
+  atempo, applied before transcription so captions stay in sync. Measured on a
+  19.8 s clip: the ramped source came out at 17.5 s, exactly the sum of the
+  slices. Trap: ffmpeg's concat wants the streams interleaved (v0,a0,v1,a1…);
+  all-video-then-all-audio fails with "Media type mismatch".
   Known limit: when the person fills the frame the card is only visible at its
   corners and border, which is expected.
 - One-line command box on the page: an Arabic or English sentence ("موسيقى

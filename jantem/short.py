@@ -74,8 +74,25 @@ def zoom_expr(windows):
     return f"1+0.085*min(1,{shape})"
 
 
+def _target_size(fmt, info):
+    """Output canvas for the requested format."""
+    if fmt == "square":
+        return 1080, 1080
+    if fmt == "original":
+        w = int(info.get("width") or 1080)
+        h = int(info.get("height") or 1920)
+        scale = min(1.0, 1080.0 / max(1, min(w, h)))
+        w, h = int(round(w * scale)), int(round(h * scale))
+        return max(2, w - w % 2), max(2, h - h % 2)
+    return 1080, 1920
+
+
 def build(args):
-    info = probe(args.input)
+    global W, H
+    _info = probe(args.input)
+    W, H = _target_size(getattr(args, "format", "vertical"), _info)
+    log(f"format: {getattr(args, 'format', 'vertical')} -> {W}x{H}")
+    info = _info
     duration = info["duration"]
     log(f"source {info}")
     os.makedirs(args.workdir, exist_ok=True)
@@ -282,6 +299,8 @@ def main(argv=None):
     ap.add_argument("--translate", action="store_true")
     ap.add_argument("--music", action="store_true")
     ap.add_argument("--flash", action="store_true")
+    ap.add_argument("--format", default="vertical",
+                    choices=["vertical", "square", "original"])
     ap.add_argument("--music-level", type=float, default=0.34)
     ap.add_argument("--palette", default="brand")
     ap.add_argument("--audio-strength", default="normal",
