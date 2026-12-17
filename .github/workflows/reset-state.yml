@@ -1,0 +1,34 @@
+name: jantem-reset-state
+on:
+  workflow_dispatch:
+    inputs:
+      file_id:
+        description: Drive file id to clear engine state on
+        required: true
+permissions:
+  contents: read
+jobs:
+  reset:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: clear appProperties
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          FILE_ID: ${{ inputs.file_id }}
+        run: |
+          pip install -q requests
+          python - <<'PY'
+          import os
+          from jantem import drive as drivelib
+          d = drivelib.Drive()
+          fid = os.environ['FILE_ID']
+          d.set_app_properties(fid, {"jantem_state": None, "jantem_reason": None, "jantem_q": None, "jantem_n": None})
+          files = d.list_folder(os.environ['INBOX_FOLDER_ID']) if os.environ.get('INBOX_FOLDER_ID') else []
+          print("cleared", fid)
+          PY
