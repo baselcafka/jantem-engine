@@ -27,4 +27,5 @@ jobs:
           STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
           WATCH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           JANTEM_WHISPER: ${{ vars.JANTEM_WHISPER || 'small' }}
+          JANTEM_DISPATCH_REF: dev
         run: python -m jantem.poll
