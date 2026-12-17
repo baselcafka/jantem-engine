@@ -227,7 +227,8 @@ def _watchdog(max_seconds):
 
 def main():
     started = time.time()
-    _watchdog(int((MAX_HOURS + 0.25) * 3600))
+    wd = os.environ.get("JANTEM_WATCHDOG_SECONDS")
+    _watchdog(int(wd) if wd else int((MAX_HOURS + 0.25) * 3600))
     log(f"watcher up: poll={POLL_SECONDS}s max={MAX_HOURS}h")
     idle = 0
     polls = 0
