@@ -23,7 +23,7 @@ jobs:
           INBOX_FOLDER_ID: ${{ secrets.INBOX_FOLDER_ID }}
           FILE_ID: ${{ inputs.file_id }}
         run: |
-          pip install -q requests
+          pip install -q requests pillow
           python - <<'PY'
           import os
           from jantem import drive as drivelib
@@ -35,4 +35,7 @@ jobs:
           for f in files:
               print("FILE", f.get("id"), f.get("mimeType"), f.get("size"), (f.get("appProperties") or {}), (f.get("name") or "")[:30])
           print("SKIPFILE", open("jantem/skip_ids.json").read().replace("\n"," "))
+          from jantem.watch import pending, SKIP_IDS, MAX_BYTES, STALE_QUEUE_SECONDS
+          print("CONST", SKIP_IDS, MAX_BYTES, STALE_QUEUE_SECONDS)
+          print("PENDING", [f["id"] for f in pending(d)])
           PY
