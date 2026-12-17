@@ -20,9 +20,15 @@ jobs:
         run: |
           cat > /tmp/blocked_test.py <<'PY'
           import os, time
-          os.environ["JANTEM_MAX_HOURS"] = "0.0001"
+          os.environ["JANTEM_MAX_HOURS"] = "5.4"
           os.environ["JANTEM_WATCHDOG_SECONDS"] = "20"
           from jantem import watch
+
+          class Dummy:
+              def __init__(self, *a, **k):
+                  pass
+
+          watch.drivelib.Drive = Dummy
 
           def blocked(*a, **k):
               print("[test] simulating a Drive call that never returns", flush=True)
@@ -38,3 +44,5 @@ jobs:
           echo "---- log ----"
           grep -c "simulating a Drive call" /tmp/wd.log
           grep -q "watchdog: the loop did not hand over in time" /tmp/wd.log && echo "PROOF: watchdog fired" || { echo "PROOF FAILED: watchdog never fired"; exit 1; }
+          if grep -q "watcher handing over" /tmp/wd.log; then echo "PROOF FAILED: the loop exited on its own, so the block was not exercised"; exit 1; fi
+          echo "PROOF: the loop was still blocked when the watchdog ended it"
