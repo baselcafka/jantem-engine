@@ -34,7 +34,7 @@ jobs:
           print("[test] main returned after", round(time.time() - t0, 1), "s", flush=True)
           PY
           set +e
-          timeout 180 python /tmp/blocked_test.py 2>&1 | tee /tmp/wd.log
+          timeout 180 env PYTHONPATH="$PWD" python /tmp/blocked_test.py 2>&1 | tee /tmp/wd.log
           echo "---- log ----"
           grep -c "simulating a Drive call" /tmp/wd.log
           grep -q "watchdog: the loop did not hand over in time" /tmp/wd.log && echo "PROOF: watchdog fired" || { echo "PROOF FAILED: watchdog never fired"; exit 1; }
