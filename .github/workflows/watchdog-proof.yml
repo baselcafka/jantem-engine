@@ -1,0 +1,40 @@
+name: jantem-watchdog-proof
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: python deps
+        run: pip install -q -r requirements.txt
+      - name: a blocked call must not hold the runner
+        run: |
+          cat > /tmp/blocked_test.py <<'PY'
+          import os, time
+          os.environ["JANTEM_MAX_HOURS"] = "0.0001"
+          os.environ["JANTEM_WATCHDOG_SECONDS"] = "20"
+          from jantem import watch
+
+          def blocked(*a, **k):
+              print("[test] simulating a Drive call that never returns", flush=True)
+              time.sleep(600)
+
+          watch.pending = blocked
+          t0 = time.time()
+          watch.main()
+          print("[test] main returned after", round(time.time() - t0, 1), "s", flush=True)
+          PY
+          set +e
+          timeout 180 python /tmp/blocked_test.py 2>&1 | tee /tmp/wd.log
+          echo "---- log ----"
+          grep -c "simulating a Drive call" /tmp/wd.log
+          grep -q "watchdog: the loop did not hand over in time" /tmp/wd.log && echo "PROOF: watchdog fired" || { echo "PROOF FAILED: watchdog never fired"; exit 1; }
