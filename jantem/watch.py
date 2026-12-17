@@ -8,6 +8,7 @@ it finds, and re-arms itself before the 6-hour job ceiling.
 import json
 import os
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -210,8 +211,24 @@ def fail_status(d, fid, name, reason):
         log(f"could not mark the file failed: {exc}")
 
 
+def _watchdog(max_seconds):
+    """Hard stop: a blocked network call must not keep a runner alive and hold
+    the queue. If the loop has not handed over by then, exit and re-arm."""
+    def run():
+        time.sleep(max_seconds)
+        log("watchdog: the loop did not hand over in time, exiting so the next watcher can start")
+        try:
+            rearm()
+        finally:
+            os._exit(0)
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+
+
 def main():
     started = time.time()
+    wd = os.environ.get("JANTEM_WATCHDOG_SECONDS")
+    _watchdog(int(wd) if wd else int((MAX_HOURS + 0.25) * 3600))
     log(f"watcher up: poll={POLL_SECONDS}s max={MAX_HOURS}h")
     idle = 0
     polls = 0
