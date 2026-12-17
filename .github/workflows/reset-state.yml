@@ -31,10 +31,8 @@ jobs:
           fid = os.environ['FILE_ID']
           d.set_app_properties(fid, {"jantem_state": None, "jantem_reason": None, "jantem_q": None, "jantem_n": None})
           print("cleared", fid)
-          from jantem.watch import pending, SKIP_IDS, MAX_BYTES
-          print("SKIP_IDS", SKIP_IDS, "MAX_BYTES", MAX_BYTES)
           files = d.list_folder(os.environ['INBOX_FOLDER_ID'], page_size=100)
           for f in files:
-              print("FILE", f.get("id"), f.get("mimeType"), f.get("size"), (f.get("appProperties") or {}), f.get("name")[:30])
-          print("PENDING", [f["id"] for f in pending(d)])
+              print("FILE", f.get("id"), f.get("mimeType"), f.get("size"), (f.get("appProperties") or {}), (f.get("name") or "")[:30])
+          print("SKIPFILE", open("jantem/skip_ids.json").read().replace("\n"," "))
           PY
