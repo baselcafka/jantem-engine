@@ -14,7 +14,7 @@ import sys
 
 from . import drive as drivelib
 from .util import log, ref
-from .watch import dispatch, fail_status, pending
+from .watch import dispatch, fail_status, pending, SKIP_IDS, MAX_BYTES
 
 
 def main():
@@ -30,6 +30,17 @@ def main():
         return 1
     if not todo:
         log("poll: nothing waiting")
+        try:
+            raw = d.list_folder(os.environ["INBOX_FOLDER_ID"], page_size=100)
+            log(f"poll: debug folder={os.environ.get('INBOX_FOLDER_ID','')[:6]}... files={len(raw)}")
+            for f in raw:
+                log("poll: debug file " + str({
+                    "id": f.get("id"), "mime": f.get("mimeType"), "size": f.get("size"),
+                    "state": (f.get("appProperties") or {}).get("jantem_state"),
+                    "props": f.get("appProperties"), "name": (f.get("name") or "")[:24]}))
+            log(f"poll: debug skip={sorted(SKIP_IDS)} max={MAX_BYTES}")
+        except Exception as exc:  # noqa: BLE001
+            log(f"poll: debug listing failed: {exc}")
         return 0
     f = todo[0]
     fid = f["id"]
