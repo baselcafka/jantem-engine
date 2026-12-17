@@ -1,7 +1,6 @@
 {
  "_note": "File ids the watcher must never dispatch. Engine state, not the user's file: nothing here touches his Drive.",
  "ids": [
-  "1HqUZ9R-D1YSseKfKsvBj82y9GtwFONYB",
-  "14lzMCDQLr4RZOV3UDa7-m9FQSuCN5Kmt"
+  "1HqUZ9R-D1YSseKfKsvBj82y9GtwFONYB"
  ]
 }
