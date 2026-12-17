@@ -79,12 +79,16 @@ def _age_seconds(stamp):
         return None
 
 
+DISPATCH_ERROR = ""
+
+
 def dispatch(fid):
     """Start a fresh worker run so every job executes the latest engine code."""
     # source=inbox is what marks a real job: the worker writes the status his
     # page reads only for these, so a manual test dispatch cannot reach it
-    body = json.dumps({"ref": "main", "inputs": {"file_id": fid,
-                                                "source": "inbox"}}).encode()
+    ref_name = os.environ.get("JANTEM_DISPATCH_REF", "main")
+    body = json.dumps({"ref": ref_name, "inputs": {"file_id": fid,
+                                                   "source": "inbox"}}).encode()
     tokens = [t for t in (os.environ.get("WATCH_TOKEN"),
                           os.environ.get("STATUS_TOKEN")) if t]
     if not tokens:
@@ -102,7 +106,10 @@ def dispatch(fid):
                 log(f"dispatched a worker for {ref(fid)}: {r.status} (token {i + 1})")
                 return r.status in (201, 204)
         except urllib.error.HTTPError as exc:
-            log(f"dispatch with token {i + 1} failed: {exc.code} {exc.read()[:200]!r}")
+            detail = exc.read()[:200]
+            log(f"dispatch with token {i + 1} failed: {exc.code} {detail!r}")
+            global DISPATCH_ERROR
+            DISPATCH_ERROR = f"HTTP {exc.code}: {detail.decode('utf-8', 'replace')[:120]}"
         except Exception as exc:  # noqa: BLE001
             log(f"dispatch with token {i + 1} failed: {exc}")
     return False

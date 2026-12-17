@@ -12,6 +12,9 @@ on:
       status_name:
         description: 'status file name in the outbox (default jantem-status.json)'
         required: false
+      source:
+        description: 'inbox for a real upload; anything else is a test'
+        required: false
   repository_dispatch:
     types: [jantem-job]
 
